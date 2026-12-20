@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:cloud_platform_ignores_projectiles",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 100
+}

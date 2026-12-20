@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:cloud_layout_deterministic",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 20
+}

@@ -1,2 +1,9 @@
 {
+  "entity.sli.cloud_platform": "Cloud Platform",
+  "commands.sli.platform.create": "Created a cloud platform for %s with %s cells",
+  "commands.sli.platform.dissolve": "Dissolved the cloud platform at %s",
+  "commands.sli.platform.dissolve.none": "No cloud platform within %s blocks",
+  "commands.sli.platform.list": "%s cloud platform(s) loaded in this level:",
+  "commands.sli.platform.list.entry": "- %s at %s",
+  "commands.sli.platform.list.unowned": "unowned"
 }
