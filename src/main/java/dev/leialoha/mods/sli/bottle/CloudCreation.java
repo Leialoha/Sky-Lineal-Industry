@@ -1,0 +1,492 @@
+package dev.leialoha.mods.sli.bottle;
+
+import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.island.IslandJobs;
+import dev.leialoha.mods.sli.island.Islands;
+import dev.leialoha.mods.sli.island.SavedIsland;
+import dev.leialoha.mods.sli.platform.CloudLayout;
+import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.platform.CloudPlatforms;
+import dev.leialoha.mods.sli.platform.CloudSupport;
+import dev.leialoha.mods.sli.registry.SliItems;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.jspecify.annotations.Nullable;
+
+@EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID)
+public final class CloudCreation {
+    public static final int LEVITATION_AMPLIFIER = 19;
+    public static final int BOOST_CUTOFF = 4;
+    public static final int FORM_DEPTH = 2;
+    public static final int MISS_DEPTH = 8;
+    public static final int APEX_TIMEOUT = 300;
+    public static final int STALL_TICKS = 40;
+    private static final int EFFECT_DURATION = 20 * 60 * 5;
+    private static final int SLOW_FALL_DURATION = 100;
+    private static final int FALL_BACK_TIMEOUT = 20 * 60;
+    private static final double STALL_SPEED = 0.01;
+    private static final double LANDING_HEIGHT = 64.0;
+    private static final double CLOUD_SEARCH = 48.0;
+    private static final int SWIRL_POINTS = 6;
+    private static final float SWIRL_RADIUS = 4.0F;
+
+    private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+    private CloudCreation() {
+    }
+
+    public enum Phase {
+        LAUNCHING,
+        FORMING,
+        FALLING_BACK
+    }
+
+    public enum Mode {
+        CREATE,
+        TRAVEL
+    }
+
+    public static Optional<Mode> mode(UUID player) {
+        Session session = SESSIONS.get(player);
+        return session == null ? Optional.empty() : Optional.of(session.mode);
+    }
+
+    public static Optional<Phase> phase(UUID player) {
+        Session session = SESSIONS.get(player);
+        return session == null ? Optional.empty() : Optional.of(session.phase);
+    }
+
+    public static Optional<CloudPlatformEntity> forming(UUID player) {
+        Session session = SESSIONS.get(player);
+        return session == null || session.mode != Mode.CREATE ? Optional.empty() : Optional.ofNullable(session.platform);
+    }
+
+    public static boolean start(ServerPlayer player, InteractionHand hand) {
+        if (!canLaunch(player)) {
+            return false;
+        }
+        boolean tookBottle = !player.hasInfiniteMaterials();
+        player.getItemInHand(hand).consume(1, player);
+        launch(player, tookBottle);
+        return true;
+    }
+
+    public static boolean startWithoutBottle(ServerPlayer player) {
+        if (!canLaunch(player)) {
+            return false;
+        }
+        launch(player, false);
+        return true;
+    }
+
+    private static boolean canLaunch(ServerPlayer player) {
+        UUID owner = player.getUUID();
+        if (SESSIONS.containsKey(owner)) {
+            return refuse(player, "already_launching");
+        }
+        if (IslandJobs.busy(owner)) {
+            return refuse(player, "busy");
+        }
+        if (!openSkyAbove(player)) {
+            return refuse(player, "no_sky");
+        }
+        return true;
+    }
+
+    private static void launch(ServerPlayer player, boolean tookBottle) {
+        ServerLevel level = player.level();
+        UUID owner = player.getUUID();
+        CloudPlatformEntity target = CloudPlatforms.all(level).stream()
+                .filter(platform -> platform.owner().filter(owner::equals).isPresent())
+                .findFirst()
+                .orElse(null);
+        player.addEffect(hidden(MobEffects.LEVITATION, EFFECT_DURATION, LEVITATION_AMPLIFIER));
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WIND_CHARGE_THROW, SoundSource.PLAYERS, 1.0F, 0.8F);
+        level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY(), player.getZ(), 20, 0.4, 0.1, 0.4, 0.05);
+        SESSIONS.put(owner, new Session(owner, level, player.getY(), tookBottle, target));
+    }
+
+    private static boolean refuse(ServerPlayer player, String reason) {
+        player.sendOverlayMessage(Component.translatable("sli.cloud_in_a_bottle." + reason));
+        return false;
+    }
+
+    private static MobEffectInstance hidden(Holder<MobEffect> effect, int duration, int amplifier) {
+        return new MobEffectInstance(effect, duration, amplifier, false, false, false);
+    }
+
+    @SubscribeEvent
+    static void onServerTick(ServerTickEvent.Post event) {
+        if (SESSIONS.isEmpty()) {
+            return;
+        }
+        for (Session session : new ArrayList<>(SESSIONS.values())) {
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(session.owner);
+            if (player == null || player.level() != session.level) {
+                abandon(session, player);
+            } else {
+                tick(session, player);
+            }
+        }
+    }
+
+    private static void tick(Session session, ServerPlayer player) {
+        session.ticks++;
+        double rise = player.getY() - session.lastY;
+        session.lastY = player.getY();
+        int skyHeight = SliServerConfig.skyHeight();
+        switch (session.phase) {
+            case LAUNCHING -> {
+                if (session.mode == Mode.TRAVEL) {
+                    travelling(session, player, rise, skyHeight);
+                } else {
+                    launching(session, player, rise, skyHeight);
+                }
+            }
+            case FORMING -> forming(session, player);
+            case FALLING_BACK -> {
+                if (player.onGround() || player.isInWater() || session.ticks > FALL_BACK_TIMEOUT) {
+                    land(session, player);
+                }
+            }
+        }
+    }
+
+    private static boolean boosting(Session session, ServerPlayer player, double rise, double cutoff) {
+        if (!hasOurEffect(player, MobEffects.LEVITATION)) {
+            return false;
+        }
+        session.stalled = rise < STALL_SPEED ? session.stalled + 1 : 0;
+        if (player.getY() >= cutoff) {
+            removeOurEffect(player, MobEffects.LEVITATION);
+            session.ticks = 0;
+            return false;
+        }
+        return true;
+    }
+
+    private static void travelling(Session session, ServerPlayer player, double rise, int skyHeight) {
+        CloudPlatformEntity target = session.platform;
+        if (target == null || target.isRemoved()) {
+            finish(session, player, false);
+            return;
+        }
+        if (onTheCloud(player, target)) {
+            finish(session, player, true);
+            return;
+        }
+        if (boosting(session, player, rise, Math.max(skyHeight, target.surfaceY()) + BOOST_CUTOFF)) {
+            if (session.stalled > STALL_TICKS) {
+                missed(session, player);
+            }
+            return;
+        }
+        if (!hasOurEffect(player, MobEffects.SLOW_FALLING)) {
+            player.addEffect(hidden(MobEffects.SLOW_FALLING, APEX_TIMEOUT + SLOW_FALL_DURATION, 0));
+        }
+        if (session.ticks > APEX_TIMEOUT || player.getY() < target.surfaceY() - MISS_DEPTH && rise < 0.0) {
+            missed(session, player);
+        }
+    }
+
+    private static void missed(Session session, ServerPlayer player) {
+        finish(session, player, false);
+        CloudBoots.fellFromTheClouds(player);
+    }
+
+    private static void launching(Session session, ServerPlayer player, double rise, int skyHeight) {
+        if (boosting(session, player, rise, skyHeight + BOOST_CUTOFF)) {
+            if (session.stalled > STALL_TICKS) {
+                fallBack(session, player);
+            }
+            return;
+        }
+        if (player.getY() >= skyHeight && rise <= 0.0 && tryForm(session, player)) {
+            return;
+        }
+        if (session.ticks > APEX_TIMEOUT || player.getY() < skyHeight && rise < 0.0) {
+            fallBack(session, player);
+        }
+    }
+
+    private static boolean tryForm(Session session, ServerPlayer player) {
+        ServerLevel level = session.level;
+        int surface = Mth.floor(player.getY()) - FORM_DEPTH;
+        BlockPos anchor = CloudPlatforms.anchorFor(player.getX(), surface - CloudLayout.THICKNESS, player.getZ());
+        CloudLayout generated = CloudLayout.generate(level.getSeed(), session.owner);
+        if (session.layout == null) {
+            try {
+                session.layout = Islands.load(level, session.owner)
+                        .map(SavedIsland::layout)
+                        .filter(saved -> !saved.cells().isEmpty())
+                        .orElse(generated);
+            } catch (IOException | RuntimeException exception) {
+                SkyLinealIndustry.LOGGER.error("Could not read the saved island of {}", session.owner, exception);
+                return false;
+            }
+        }
+        if (!spaceIsClear(level, session.layout, anchor, Mth.floor(player.getY()) + 1)) {
+            return false;
+        }
+        CloudPlatforms.Outcome outcome = CloudPlatforms.place(level, session.owner, generated, anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
+        if (!outcome.succeeded()) {
+            return false;
+        }
+        session.platform = outcome.platform();
+        session.platform.startForming();
+        session.phase = Phase.FORMING;
+        session.ticks = 0;
+        player.addEffect(hidden(MobEffects.SLOW_FALLING, SLOW_FALL_DURATION, 0));
+        level.playSound(null, anchor.getX(), anchor.getY(), anchor.getZ(), SoundEvents.BREEZE_JUMP, SoundSource.PLAYERS, 1.0F, 1.4F);
+        return true;
+    }
+
+    public static boolean spaceIsClear(ServerLevel level, CloudLayout layout, BlockPos anchor, int top) {
+        int cell = (int) CloudLayout.CELL_SIZE;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (CloudLayout.Cell c : layout.cells()) {
+            for (int dx = 0; dx < cell; dx++) {
+                for (int dz = 0; dz < cell; dz++) {
+                    for (int y = anchor.getY() - 1; y <= top; y++) {
+                        pos.set(anchor.getX() + c.x() * cell + dx, y, anchor.getZ() + c.z() * cell + dz);
+                        if (!level.isLoaded(pos) || !level.getBlockState(pos).isAir()) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void forming(Session session, ServerPlayer player) {
+        CloudPlatformEntity platform = session.platform;
+        if (session.ticks <= CloudPlatformEntity.FORMING_TICKS) {
+            swirl(session.level, platform, session.ticks);
+        }
+        if (onTheCloud(player, platform)) {
+            finish(session, player, true);
+            return;
+        }
+        if (platform.isRemoved() || player.getY() < platform.surfaceY() - MISS_DEPTH || session.ticks > APEX_TIMEOUT) {
+            fallBack(session, player);
+        }
+    }
+
+    public static boolean openSkyAbove(Entity player) {
+        BlockPos eyes = BlockPos.containing(player.getEyePosition());
+        return player.level().getHeight(Heightmap.Types.MOTION_BLOCKING, eyes.getX(), eyes.getZ()) <= eyes.getY();
+    }
+
+    public static boolean onACloud(Entity player) {
+        if (CloudSupport.isSupported(player)) {
+            return true;
+        }
+        AABB around = player.getBoundingBox().inflate(CLOUD_SEARCH, 0.0, CLOUD_SEARCH).expandTowards(0.0, -LANDING_HEIGHT - 1.0, 0.0);
+        for (CloudPlatformEntity platform : player.level().getEntitiesOfClass(CloudPlatformEntity.class, around)) {
+            if (aboveTheCloud(player, platform)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean aboveTheCloud(Entity player, CloudPlatformEntity platform) {
+        return player.getY() >= platform.surfaceY() - 0.01
+                && platform.layoutBounds().expandTowards(0.0, LANDING_HEIGHT, 0.0).inflate(1.0, 0.0, 1.0).contains(player.position());
+    }
+
+    private static boolean onTheCloud(ServerPlayer player, CloudPlatformEntity platform) {
+        if (platform.isRemoved()) {
+            return false;
+        }
+        if (CloudSupport.isSupported(player)) {
+            return true;
+        }
+        return player.onGround() && aboveTheCloud(player, platform);
+    }
+
+    private static void swirl(ServerLevel level, CloudPlatformEntity platform, int tick) {
+        float progress = (float) tick / CloudPlatformEntity.FORMING_TICKS;
+        float radius = SWIRL_RADIUS * (1.0F - progress) + 0.5F;
+        double y = platform.surfaceY() - 0.2;
+        for (int i = 0; i < SWIRL_POINTS; i++) {
+            float angle = tick * 0.35F + i * Mth.TWO_PI / SWIRL_POINTS;
+            double x = platform.getX() + Mth.cos(angle) * radius;
+            double z = platform.getZ() + Mth.sin(angle) * radius;
+            level.sendParticles(ParticleTypes.CLOUD, x, y, z, 0, -Mth.cos(angle), 0.0, -Mth.sin(angle), 0.08);
+        }
+    }
+
+    private static void fallBack(Session session, ServerPlayer player) {
+        removeOurEffect(player, MobEffects.LEVITATION);
+        removeOurEffect(player, MobEffects.SLOW_FALLING);
+        dissolve(session);
+        session.phase = Phase.FALLING_BACK;
+        session.ticks = 0;
+    }
+
+    private static void land(Session session, ServerPlayer player) {
+        windBurst(player);
+        player.resetFallDistance();
+        finish(session, player, false);
+    }
+
+    public static void windBurst(ServerPlayer player) {
+        ServerLevel level = player.level();
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 1.0F, 1.0F);
+        level.sendParticles(ParticleTypes.GUST_EMITTER_SMALL, player.getX(), player.getY(), player.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
+    }
+
+    @SubscribeEvent
+    static void onFall(LivingFallEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Session session = SESSIONS.get(player.getUUID());
+            if (session != null && session.phase == Phase.FALLING_BACK) {
+                event.setCanceled(true);
+                land(session, player);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        Session session = SESSIONS.get(event.getEntity().getUUID());
+        if (session != null && event.getEntity() instanceof ServerPlayer player) {
+            abandon(session, player);
+        }
+    }
+
+    @SubscribeEvent
+    static void onDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Session session = SESSIONS.remove(player.getUUID());
+            if (session != null) {
+                removeOurEffect(player, MobEffects.LEVITATION);
+                removeOurEffect(player, MobEffects.SLOW_FALLING);
+                dissolve(session);
+                if (session.returnsBottle()) {
+                    ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
+                    player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), bottle));
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    static void onServerStopping(ServerStoppingEvent event) {
+        for (Session session : new ArrayList<>(SESSIONS.values())) {
+            abandon(session, event.getServer().getPlayerList().getPlayer(session.owner));
+        }
+    }
+
+    private static void abandon(Session session, @Nullable ServerPlayer player) {
+        if (session.phase != Phase.FALLING_BACK) {
+            dissolve(session);
+        }
+        finish(session, player, false);
+    }
+
+    private static void dissolve(Session session) {
+        if (session.mode != Mode.CREATE) {
+            return;
+        }
+        CloudPlatformEntity platform = session.platform;
+        session.platform = null;
+        if (platform == null || platform.isRemoved()) {
+            return;
+        }
+        IslandJobs.finish(session.owner);
+        CloudPlatforms.Outcome outcome = CloudPlatforms.dissolve(platform, SliServerConfig.skyHeight());
+        if (outcome.succeeded()) {
+            IslandJobs.finish(session.owner);
+        } else {
+            SkyLinealIndustry.LOGGER.warn("Could not dissolve the failed cloud of {}: {}", session.owner, outcome.problem());
+        }
+    }
+
+    private static void finish(Session session, @Nullable ServerPlayer player, boolean success) {
+        SESSIONS.remove(session.owner);
+        if (player == null) {
+            return;
+        }
+        removeOurEffect(player, MobEffects.LEVITATION);
+        removeOurEffect(player, MobEffects.SLOW_FALLING);
+        if (success) {
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 1.0F, 0.8F);
+        } else if (session.returnsBottle()) {
+            ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
+            if (!player.getInventory().add(bottle)) {
+                player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), bottle));
+            }
+        }
+    }
+
+    private static boolean hasOurEffect(ServerPlayer player, Holder<MobEffect> effect) {
+        MobEffectInstance instance = player.getEffect(effect);
+        return instance != null && !instance.isVisible() && !instance.showIcon();
+    }
+
+    private static void removeOurEffect(ServerPlayer player, Holder<MobEffect> effect) {
+        if (hasOurEffect(player, effect)) {
+            player.removeEffect(effect);
+        }
+    }
+
+    private static final class Session {
+        final UUID owner;
+        final ServerLevel level;
+        final boolean tookBottle;
+        final Mode mode;
+        Phase phase = Phase.LAUNCHING;
+        double lastY;
+        int ticks;
+        int stalled;
+        @Nullable CloudPlatformEntity platform;
+        @Nullable CloudLayout layout;
+
+        Session(UUID owner, ServerLevel level, double lastY, boolean tookBottle, @Nullable CloudPlatformEntity target) {
+            this.owner = owner;
+            this.level = level;
+            this.lastY = lastY;
+            this.tookBottle = tookBottle;
+            this.mode = target == null ? Mode.CREATE : Mode.TRAVEL;
+            this.platform = target;
+        }
+
+        boolean returnsBottle() {
+            return this.tookBottle && this.mode == Mode.CREATE;
+        }
+    }
+}

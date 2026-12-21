@@ -14,6 +14,7 @@ layout(location = 1) flat in vec3 fieldOrigin;
 layout(location = 2) flat in float brightness;
 layout(location = 3) flat in float storm;
 layout(location = 4) flat in float motion;
+layout(location = 5) flat in float formation;
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -163,7 +164,7 @@ void main() {
         if (blocked(local)) {
             break;
         }
-        float value = density(local);
+        float value = density(local) * (1.0 - formation);
         if (value > 0.02) {
             float edge = 1.0 - smoothstep(0.7, 1.3, value);
             value += (noise(local * DETAIL_SCALE + drift) - 0.5) * DETAIL * edge;

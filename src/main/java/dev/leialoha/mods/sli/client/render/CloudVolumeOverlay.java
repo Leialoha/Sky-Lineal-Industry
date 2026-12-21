@@ -43,6 +43,7 @@ final class CloudVolumeOverlay {
             snapshot.motion = state.motion;
             snapshot.brightness = state.brightness;
             snapshot.storm = state.storm;
+            snapshot.formation = state.formation;
             snapshot.offsetX = state.offsetX;
             snapshot.offsetY = state.offsetY;
             snapshot.offsetZ = state.offsetZ;

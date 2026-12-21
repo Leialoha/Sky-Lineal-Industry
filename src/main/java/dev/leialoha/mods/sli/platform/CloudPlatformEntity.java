@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -23,6 +25,9 @@ import org.jspecify.annotations.Nullable;
 
 public final class CloudPlatformEntity extends Entity implements IEntityWithComplexSpawn {
     private static final double ANCHOR_EPSILON = 1.0E-4;
+    public static final int FORMING_TICKS = 20;
+    private static final EntityDataAccessor<Long> FORMED_AT =
+            SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.LONG);
 
     private final CloudCellPart[] parts = new CloudCellPart[CloudLayout.MAX_CELLS];
     private CloudLayout layout = new CloudLayout(List.of());
@@ -143,8 +148,22 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         return false;
     }
 
+    public void startForming() {
+        this.entityData.set(FORMED_AT, this.level().getGameTime());
+    }
+
+    public float formation(float partialTicks) {
+        long formedAt = this.entityData.get(FORMED_AT);
+        if (formedAt == Long.MIN_VALUE) {
+            return 0.0F;
+        }
+        float age = this.level().getGameTime() - formedAt + partialTicks;
+        return Mth.clamp(1.0F - age / FORMING_TICKS, 0.0F, 1.0F);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder entityData) {
+        entityData.define(FORMED_AT, Long.MIN_VALUE);
     }
 
     @Override

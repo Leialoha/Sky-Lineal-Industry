@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:creation_rebuilds_stored_island",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 200
+}

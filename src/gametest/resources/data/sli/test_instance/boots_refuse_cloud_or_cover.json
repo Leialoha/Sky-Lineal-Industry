@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:boots_refuse_cloud_or_cover",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 200
+}

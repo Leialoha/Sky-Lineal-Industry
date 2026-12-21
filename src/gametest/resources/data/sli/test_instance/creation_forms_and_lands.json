@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:creation_forms_and_lands",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 200
+}

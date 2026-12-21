@@ -3,6 +3,12 @@ package dev.leialoha.mods.sli.gametest;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
+import dev.leialoha.mods.sli.bottle.CloudCreation;
+import dev.leialoha.mods.sli.boots.CloudBoots;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import dev.leialoha.mods.sli.registry.SliItems;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.Fireworks;
@@ -12,6 +18,7 @@ import dev.leialoha.mods.sli.weight.CloudWeights;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import dev.leialoha.mods.sli.platform.CloudCellPart;
 import dev.leialoha.mods.sli.platform.CloudLayout;
@@ -135,6 +142,26 @@ public final class SliGameTests {
             TEST_FUNCTIONS.register("bottle_rocket_climbs_above_sky", () -> SliGameTests::rocketAboveSkyHeight);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_AT_THE_LIMIT =
             TEST_FUNCTIONS.register("bottle_rocket_at_the_limit", () -> SliGameTests::rocketAtTheLimit);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_FORMS =
+            TEST_FUNCTIONS.register("creation_forms_and_lands", () -> SliGameTests::creationFormsAndLands);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_BLOCKED =
+            TEST_FUNCTIONS.register("creation_blocked_falls_back", () -> SliGameTests::creationBlockedFallsBack);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_MISS =
+            TEST_FUNCTIONS.register("creation_miss_dissolves", () -> SliGameTests::creationMissDissolves);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_ISLAND =
+            TEST_FUNCTIONS.register("creation_rebuilds_stored_island", () -> SliGameTests::creationRebuildsStoredIsland);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TRAVEL_LANDS =
+            TEST_FUNCTIONS.register("travel_lands_on_own_cloud", () -> SliGameTests::travelLandsOnOwnCloud);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TRAVEL_MISS =
+            TEST_FUNCTIONS.register("travel_miss_boots_save", () -> SliGameTests::travelMissBootsSave);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_CHARGE =
+            TEST_FUNCTIONS.register("boots_charge_launches", () -> SliGameTests::bootsChargeLaunches);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_GROUND =
+            TEST_FUNCTIONS.register("boots_ignore_ground_falls", () -> SliGameTests::bootsIgnoreGroundFalls);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_REFUSE =
+            TEST_FUNCTIONS.register("boots_refuse_cloud_or_cover", () -> SliGameTests::bootsRefuseCloudOrCover);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_RECIPE =
+            TEST_FUNCTIONS.register("boots_recipe", () -> SliGameTests::bootsRecipe);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_RECIPE =
             TEST_FUNCTIONS.register("bottle_rocket_recipe", () -> SliGameTests::rocketRecipe);
 
@@ -566,6 +593,307 @@ public final class SliGameTests {
             helper.assertTrue(level.getBlockState(anchor.above(2)).isAir(), "the column did not sink");
             helper.assertTrue(level.getEntitiesOfClass(FallingBlockEntity.class, new AABB(anchor).inflate(4.0)).isEmpty(), "blocks are still falling");
         });
+    }
+
+    private static final Vec3 CREATION_START = new Vec3(2.5, 12.0, 2.5);
+
+    private static ServerPlayer bottleUser(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        Vec3 start = helper.absoluteVec(CREATION_START);
+        player.setPos(start.x, start.y, start.z);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get()));
+        return player;
+    }
+
+    private static boolean hasBottle(ServerPlayer player) {
+        return player.getInventory().contains(new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get()));
+    }
+
+    private static boolean inPhase(ServerPlayer player, CloudCreation.Phase phase) {
+        return CloudCreation.phase(player.getUUID()).filter(phase::equals).isPresent();
+    }
+
+    private static boolean ownsCloud(GameTestHelper helper, ServerPlayer player) {
+        return CloudPlatforms.all(helper.getLevel()).stream().anyMatch(platform -> platform.owner().filter(player.getUUID()::equals).isPresent());
+    }
+
+    private static void creationFormsAndLands(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "the bottle was not taken");
+        MobEffectInstance boost = player.getEffect(MobEffects.LEVITATION);
+        helper.assertTrue(boost != null && !boost.isVisible() && !boost.showIcon(), "no hidden levitation boost: " + boost);
+        CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
+                .thenExecute(() -> {
+                    formed[0] = CloudCreation.forming(player.getUUID()).orElseThrow();
+                    double expected = Math.floor(player.getY()) - CloudCreation.FORM_DEPTH;
+                    helper.assertTrue(Math.abs(formed[0].surfaceY() - expected) < 1.0E-6, "the cloud surface is at " + formed[0].surfaceY() + ", not " + expected);
+                    helper.assertTrue(formed[0].formation(0.0F) > 0.0F, "the cloud is not fading in");
+                    helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the boost is still on");
+                    helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) != null, "no slow falling while the cloud forms");
+                    player.setPos(player.getX(), formed[0].surfaceY(), player.getZ());
+                    player.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "landing did not finish the creation"))
+                .thenExecute(() -> {
+                    helper.assertFalse(formed[0].isRemoved(), "the cloud vanished after landing");
+                    helper.assertFalse(hasBottle(player), "the bottle came back after a successful landing");
+                    helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) == null, "slow falling stayed on");
+                    formed[0].discard();
+                })
+                .thenSucceed();
+    }
+
+    private static void creationBlockedFallsBack(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = bottleUser(helper);
+        int feet = (int) Math.floor(player.getY());
+        BlockPos anchor = CloudPlatforms.anchorFor(player.getX(), feet - CloudCreation.FORM_DEPTH - CloudLayout.THICKNESS, player.getZ());
+        BlockPos block = new BlockPos(anchor.getX(), feet, anchor.getZ());
+        level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> helper.assertFalse(ownsCloud(helper, player), "a cloud formed into a blocked space"))
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FALLING_BACK), "the blocked launch never gave up"))
+                .thenExecute(() -> {
+                    helper.assertFalse(ownsCloud(helper, player), "a cloud formed into a blocked space");
+                    float health = player.getHealth();
+                    helper.assertFalse(player.causeFallDamage(40.0, 1.0F, level.damageSources().fall()), "the fall back still hurt");
+                    helper.assertTrue(player.getHealth() == health, "the fall back took health");
+                    helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "landing did not end the creation");
+                    helper.assertTrue(hasBottle(player), "the bottle was not given back");
+                    level.removeBlock(block, false);
+                })
+                .thenSucceed();
+    }
+
+    private static void creationMissDissolves(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
+                .thenExecute(() -> {
+                    formed[0] = CloudCreation.forming(player.getUUID()).orElseThrow();
+                    player.setPos(player.getX(), formed[0].surfaceY() - CloudCreation.MISS_DEPTH - 1.0, player.getZ());
+                })
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FALLING_BACK), "missing the cloud did not count as a fall back"))
+                .thenExecute(() -> {
+                    helper.assertTrue(formed[0].isRemoved(), "the missed cloud did not dissolve");
+                    helper.assertFalse(hasBottle(player), "the bottle came back before landing");
+                    player.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "touching the ground did not end the creation"))
+                .thenExecute(() -> helper.assertTrue(hasBottle(player), "the bottle was not given back"))
+                .thenSucceed();
+    }
+
+    private static void creationRebuildsStoredIsland(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = bottleUser(helper);
+        UUID owner = player.getUUID();
+        SavedIsland island = new SavedIsland(smallLayout(), List.of(new SavedIsland.Entry(BlockPos.ZERO, Blocks.STONE.defaultBlockState(), null)));
+        try {
+            Islands.save(level.getServer(), owner, island);
+        } catch (IOException exception) {
+            throw helper.assertionException("could not save the test island: " + exception);
+        }
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
+                .thenExecute(() -> {
+                    CloudPlatformEntity platform = CloudCreation.forming(owner).orElseThrow();
+                    helper.assertTrue(platform.layout().equals(smallLayout()), "the cloud did not take the stored island's shape");
+                    IslandJobs.finish(owner);
+                    helper.assertTrue(level.getBlockState(platform.anchor()).is(Blocks.STONE), "the stored island was not rebuilt on the new cloud");
+                    helper.assertFalse(Islands.hasSaved(level.getServer(), owner), "the island file is still there");
+                    level.removeBlock(platform.anchor(), false);
+                    platform.discard();
+                })
+                .thenSucceed();
+    }
+
+    private static final Vec3 OWN_CLOUD = new Vec3(1.0, 8.75, 1.0);
+
+    private static CloudPlatformEntity ownCloud(GameTestHelper helper, ServerPlayer player) {
+        Vec3 at = helper.absoluteVec(OWN_CLOUD);
+        return CloudPlatforms.spawn(helper.getLevel(), player.getUUID(), smallLayout(), at.x, at.y, at.z);
+    }
+
+    private static long ownedClouds(GameTestHelper helper, ServerPlayer player) {
+        return CloudPlatforms.all(helper.getLevel()).stream().filter(platform -> platform.owner().filter(player.getUUID()::equals).isPresent()).count();
+    }
+
+    private static ItemStack wearBoots(ServerPlayer player) {
+        ItemStack boots = new ItemStack(SliItems.CLOUD_BOOTS.get());
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        return boots;
+    }
+
+    private static void travelLandsOnOwnCloud(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        CloudPlatformEntity cloud = ownCloud(helper, player);
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(CloudCreation.mode(player.getUUID()).filter(CloudCreation.Mode.TRAVEL::equals).isPresent(), "an owner's launch did not travel");
+        helper.assertTrue(player.getEffect(MobEffects.LEVITATION) != null, "the travel launch gave no boost");
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(ownedClouds(helper, player) == 1, "the travel launch built another cloud");
+                    player.setPos(player.getX(), cloud.surfaceY(), player.getZ());
+                    player.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "landing on the own cloud did not end the launch"))
+                .thenExecute(() -> {
+                    helper.assertFalse(cloud.isRemoved(), "the own cloud vanished");
+                    helper.assertFalse(hasBottle(player), "the bottle came back after a successful travel");
+                    helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the boost stayed on");
+                    helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) == null, "the landing slow fall stayed on");
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    ItemStack boots = wearBoots(player);
+                    helper.assertFalse(NeoForge.EVENT_BUS.post(new LivingFallEvent(player, 20.0, 1.0F)).isCanceled(), "landing on the cloud used the boots");
+                    helper.assertTrue(boots.getDamageValue() == 0, "landing on the cloud cost durability");
+                    player.setOnGround(false);
+                    player.setPos(player.getX(), cloud.surfaceY() - 6.0, player.getZ());
+                    player.fallDistance = 6.0;
+                    player.setOnGround(true);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
+                    helper.assertTrue(NeoForge.EVENT_BUS.post(new LivingFallEvent(player, 20.0, 1.0F)).isCanceled(), "falling off the cloud was not saved after the server saw the ground first");
+                    helper.assertTrue(boots.getDamageValue() == CloudBoots.saveCost(boots), "falling off the cloud cost " + boots.getDamageValue());
+                    cloud.discard();
+                })
+                .thenSucceed();
+    }
+
+    private static void travelMissBootsSave(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = bottleUser(helper);
+        CloudPlatformEntity cloud = ownCloud(helper, player);
+        ItemStack boots = wearBoots(player);
+        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> player.setPos(player.getX(), cloud.surfaceY() - CloudCreation.MISS_DEPTH - 1.0, player.getZ()))
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "the missed launch never ended"))
+                .thenExecute(() -> {
+                    helper.assertFalse(cloud.isRemoved(), "a missed travel dissolved the own cloud");
+                    helper.assertFalse(hasBottle(player), "a missed travel gave the bottle back");
+                    float health = player.getHealth();
+                    helper.assertFalse(player.causeFallDamage(40.0, 1.0F, level.damageSources().fall()), "the boots did not save the fall");
+                    helper.assertTrue(player.getHealth() == health, "the saved fall took health");
+                    int cost = CloudBoots.saveCost(boots);
+                    helper.assertTrue(cost == Mth.ceil(boots.getMaxDamage() * 0.25F), "the save cost is " + cost);
+                    helper.assertTrue(boots.getDamageValue() == cost, "the boots lost " + boots.getDamageValue() + " durability, not " + cost);
+                    player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+                    helper.assertFalse(NeoForge.EVENT_BUS.post(new LivingFallEvent(player, 40.0, 1.0F)).isCanceled(), "a fall from the clouds without boots was still saved");
+                    cloud.discard();
+                })
+                .thenSucceed();
+    }
+
+    private static void bootsChargeLaunches(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        ItemStack boots = wearBoots(player);
+        player.setOnGround(true);
+        CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
+        CloudBoots.chargeStart(player);
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    helper.assertFalse(CloudBoots.chargeRelease(player), "a short charge launched");
+                    helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "a short charge started a launch");
+                    CloudBoots.chargeStart(player);
+                })
+                .thenIdle(CloudBoots.CHARGE_TICKS)
+                .thenExecute(() -> {
+                    helper.assertTrue(CloudBoots.chargeRelease(player), "a full charge did not launch");
+                    helper.assertTrue(CloudCreation.mode(player.getUUID()).filter(CloudCreation.Mode.CREATE::equals).isPresent(), "a cloudless full charge did not create");
+                    helper.assertTrue(boots.getDamageValue() == CloudBoots.JUMP_COST, "the jump cost " + boots.getDamageValue());
+                    helper.assertTrue(hasBottle(player), "the boots jump used a bottle");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the boots launch never formed a cloud"))
+                .thenExecute(() -> {
+                    formed[0] = CloudCreation.forming(player.getUUID()).orElseThrow();
+                    player.setPos(player.getX(), formed[0].surfaceY(), player.getZ());
+                    player.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "landing did not end the boots launch"))
+                .thenExecute(() -> {
+                    helper.assertTrue(hasBottle(player), "a successful boots launch took a bottle");
+                    formed[0].discard();
+                })
+                .thenSucceed();
+    }
+
+    private static void bootsIgnoreGroundFalls(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        ItemStack boots = wearBoots(player);
+        Vec3 ground = helper.absoluteVec(new Vec3(2.5, 1.0, 2.5));
+        player.setPos(ground.x, ground.y, ground.z);
+        player.setOnGround(true);
+        helper.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    player.setOnGround(false);
+                    helper.assertFalse(NeoForge.EVENT_BUS.post(new LivingFallEvent(player, 20.0, 1.0F)).isCanceled(), "a fall that never left a cloud was saved");
+                    helper.assertTrue(boots.getDamageValue() == 0, "a ground fall cost durability");
+                })
+                .thenSucceed();
+    }
+
+    private static void bootsRefuseCloudOrCover(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = bottleUser(helper);
+        wearBoots(player);
+        CloudPlatformEntity cloud = ownCloud(helper, player);
+        player.setPos(player.getX(), cloud.surfaceY(), player.getZ());
+        player.setOnGround(true);
+        Vec3 covered = helper.absoluteVec(new Vec3(2.5, 1.0, 2.5));
+        BlockPos roof = BlockPos.containing(covered).above(3);
+        helper.assertFalse(CloudBoots.canLaunchFrom(player), "the boots would launch from on top of a cloud");
+        CloudBoots.chargeStart(player);
+        helper.startSequence()
+                .thenIdle(CloudBoots.CHARGE_TICKS)
+                .thenExecute(() -> {
+                    helper.assertFalse(CloudBoots.chargeRelease(player), "a full charge launched from a cloud");
+                    helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "a launch started on a cloud");
+                    level.setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+                    player.setPos(covered.x, covered.y, covered.z);
+                    helper.assertFalse(CloudBoots.canLaunchFrom(player), "the boots would launch under a roof");
+                    player.setPos(player.getX(), cloud.surfaceY() + 12.0, player.getZ());
+                    helper.assertTrue(CloudBoots.canLaunchFrom(player) == false, "high above the cloud still counts as over it");
+                    player.setPos(covered.x, covered.y, covered.z);
+                    CloudBoots.chargeStart(player);
+                })
+                .thenIdle(CloudBoots.CHARGE_TICKS)
+                .thenExecute(() -> {
+                    helper.assertFalse(CloudBoots.chargeRelease(player), "a full charge launched under a roof");
+                    helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "a launch started under a roof");
+                    level.removeBlock(roof, false);
+                    cloud.discard();
+                })
+                .thenSucceed();
+    }
+
+    private static void bootsRecipe(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
+        CraftingInput input = CraftingInput.of(2, 2, List.of(new ItemStack(Items.LEATHER_BOOTS), bottle.copy(), bottle.copy(), ItemStack.EMPTY));
+        helper.assertTrue(level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
+                .filter(holder -> holder.id().identifier().equals(SkyLinealIndustry.id("cloud_boots")))
+                .isPresent(), "leather boots and two bottles did not craft Cloud Boots");
+        ItemStack boots = new ItemStack(SliItems.CLOUD_BOOTS.get());
+        helper.assertTrue(boots.getMaxDamage() == 195, "the boots have " + boots.getMaxDamage() + " durability");
+        helper.succeed();
     }
 
     private static void rocketCatchesCloud(GameTestHelper helper) {

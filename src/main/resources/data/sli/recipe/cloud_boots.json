@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:leather_boots",
+    "sli:cloud_in_a_bottle",
+    "sli:cloud_in_a_bottle"
+  ],
+  "result": {
+    "id": "sli:cloud_boots"
+  }
+}

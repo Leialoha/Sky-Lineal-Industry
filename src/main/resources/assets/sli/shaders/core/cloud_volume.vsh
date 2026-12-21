@@ -16,6 +16,7 @@ layout(location = 1) flat out vec3 fieldOrigin;
 layout(location = 2) flat out float brightness;
 layout(location = 3) flat out float storm;
 layout(location = 4) flat out float motion;
+layout(location = 5) flat out float formation;
 
 const float ORIGIN_SCALE = 16384.0;
 const float ORIGIN_RANGE = 512.0;
@@ -28,5 +29,6 @@ void main() {
     brightness = clamp(Normal.x, 0.0, 1.0);
     storm = clamp(Normal.y, 0.0, 1.0);
     motion = Color.a > 0.5 ? 1.0 : 0.0;
+    formation = clamp(Normal.z, 0.0, 1.0);
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
 }

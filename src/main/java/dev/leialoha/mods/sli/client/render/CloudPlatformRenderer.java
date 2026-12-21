@@ -59,6 +59,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
     public void extractRenderState(CloudPlatformEntity entity, State state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
         state.layout = entity.layout();
+        state.formation = entity.formation(partialTicks);
         fillSky(state, entity.level(), partialTicks);
         Minecraft minecraft = Minecraft.getInstance();
         int baseX = Mth.floor(entity.getX() + GRID_EPSILON);
@@ -141,7 +142,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
                 buffer.addVertex(corner.x(), corner.y(), corner.z())
                         .setUv(origin.x(), origin.z())
                         .setColor(red, green, blue, alpha)
-                        .setNormal(state.brightness, state.storm, 0.0F);
+                        .setNormal(state.brightness, state.storm, state.formation);
             }
         }
     }
@@ -257,6 +258,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
         boolean motion;
         float brightness = 1.0F;
         float storm;
+        float formation;
         float offsetX;
         float offsetY;
         float offsetZ;
