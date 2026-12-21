@@ -5,6 +5,7 @@ import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
 import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.flight.SkyFlight;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -18,6 +19,7 @@ import dev.leialoha.mods.sli.weight.CloudWeights;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import dev.leialoha.mods.sli.platform.CloudCellPart;
@@ -167,6 +169,7 @@ public final class SliGameTests {
 
     public SliGameTests(IEventBus modBus) {
         TEST_FUNCTIONS.register(modBus);
+        TetherGameTests.register(modBus);
         NeoForge.EVENT_BUS.addListener(SliGameTests::onServerStarted);
     }
 
@@ -248,7 +251,7 @@ public final class SliGameTests {
         CloudPlatformEntity platform = spawnPlatform(helper);
         CloudCellPart part = part(helper, platform, new CloudLayout.Cell(0, 0));
         ServerPlayer player = builder(helper);
-        InteractionResult result = part.interact(player, InteractionHand.MAIN_HAND, new Vec3(1.0, 0.1, 0.4));
+        InteractionResult result = part.interact(player, InteractionHand.MAIN_HAND, new Vec3(part.getBoundingBox().maxX - part.getX(), 0.1, 0.4));
         BlockPos expected = BlockPos.containing(part.getBoundingBox().maxX + 0.5, platform.surfaceY() - 0.5, part.getZ() + 0.4);
         helper.assertTrue(result.consumesAction(), "placing on the cloud side was not handled: " + result);
         helper.assertTrue(helper.getLevel().getBlockState(expected).is(Blocks.STONE), "no stone beside the cloud at " + expected);
@@ -622,8 +625,9 @@ public final class SliGameTests {
         ServerPlayer player = bottleUser(helper);
         helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
         helper.assertTrue(player.getMainHandItem().isEmpty(), "the bottle was not taken");
-        MobEffectInstance boost = player.getEffect(MobEffects.LEVITATION);
-        helper.assertTrue(boost != null && !boost.isVisible() && !boost.showIcon(), "no hidden levitation boost: " + boost);
+        helper.assertTrue(CloudCreation.boosting(player.getUUID()), "the launch gave no boost");
+        helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the launch used levitation");
+        helper.assertTrue(SkyFlight.has(player, SkyFlight.LAUNCH) && !player.getAbilities().flying, "the boost is not exempt from the flying kick, or let the player fly");
         CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
@@ -632,7 +636,8 @@ public final class SliGameTests {
                     double expected = Math.floor(player.getY()) - CloudCreation.FORM_DEPTH;
                     helper.assertTrue(Math.abs(formed[0].surfaceY() - expected) < 1.0E-6, "the cloud surface is at " + formed[0].surfaceY() + ", not " + expected);
                     helper.assertTrue(formed[0].formation(0.0F) > 0.0F, "the cloud is not fading in");
-                    helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the boost is still on");
+                    helper.assertFalse(CloudCreation.boosting(player.getUUID()), "the boost is still on");
+                    helper.assertFalse(SkyFlight.has(player, SkyFlight.LAUNCH), "the launch flight allowance outlived the boost");
                     helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) != null, "no slow falling while the cloud forms");
                     player.setPos(player.getX(), formed[0].surfaceY(), player.getZ());
                     player.setOnGround(true);
@@ -739,7 +744,7 @@ public final class SliGameTests {
         CloudPlatformEntity cloud = ownCloud(helper, player);
         helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
         helper.assertTrue(CloudCreation.mode(player.getUUID()).filter(CloudCreation.Mode.TRAVEL::equals).isPresent(), "an owner's launch did not travel");
-        helper.assertTrue(player.getEffect(MobEffects.LEVITATION) != null, "the travel launch gave no boost");
+        helper.assertTrue(CloudCreation.boosting(player.getUUID()) && player.getEffect(MobEffects.LEVITATION) == null, "the travel launch gave no motion boost");
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
@@ -751,7 +756,7 @@ public final class SliGameTests {
                 .thenExecute(() -> {
                     helper.assertFalse(cloud.isRemoved(), "the own cloud vanished");
                     helper.assertFalse(hasBottle(player), "the bottle came back after a successful travel");
-                    helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the boost stayed on");
+                    helper.assertFalse(SkyFlight.has(player, SkyFlight.LAUNCH), "the boost stayed on");
                     helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) == null, "the landing slow fall stayed on");
                 })
                 .thenIdle(2)
@@ -974,9 +979,17 @@ public final class SliGameTests {
     }
 
     private static CloudCellPart part(GameTestHelper helper, CloudPlatformEntity platform, CloudLayout.Cell cell) {
-        int index = platform.layout().cells().indexOf(cell);
-        helper.assertTrue(index >= 0, "layout has no cell " + cell);
-        return (CloudCellPart) platform.getParts()[index];
+        helper.assertTrue(platform.layout().cells().contains(cell), "layout has no cell " + cell);
+        double x = platform.getX() + (cell.x() + 0.5) * CloudLayout.CELL_SIZE;
+        double z = platform.getZ() + (cell.z() + 0.5) * CloudLayout.CELL_SIZE;
+        for (PartEntity<?> part : platform.getParts()) {
+            if (part instanceof CloudCellPart cellPart && cellPart.isActive()
+                    && cellPart.getBoundingBox().minX < x && x < cellPart.getBoundingBox().maxX
+                    && cellPart.getBoundingBox().minZ < z && z < cellPart.getBoundingBox().maxZ) {
+                return cellPart;
+            }
+        }
+        throw helper.assertionException("no active part covers cell " + cell);
     }
 
     private static ServerPlayer builder(GameTestHelper helper) {

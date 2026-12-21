@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "sli:cloud_in_a_bottle",
+    "S": "minecraft:string"
+  },
+  "pattern": [
+    " S ",
+    "SBS",
+    " S "
+  ],
+  "result": {
+    "id": "sli:cloud_expansion_upgrade"
+  }
+}

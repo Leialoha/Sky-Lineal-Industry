@@ -14,6 +14,8 @@ import net.minecraft.util.Mth;
 
 public record CloudLayout(List<Cell> cells) {
     public static final int MAX_CELLS = 32;
+    public static final int MAX_TOTAL_CELLS = 1024;
+    public static final int MAX_REACH = 48;
     public static final float CELL_SIZE = 2.0F;
     public static final float THICKNESS = 0.25F;
 
@@ -26,8 +28,8 @@ public record CloudLayout(List<Cell> cells) {
 
     public CloudLayout {
         cells = List.copyOf(cells);
-        if (cells.size() > MAX_CELLS) {
-            throw new IllegalArgumentException("Cloud layout has " + cells.size() + " cells, max is " + MAX_CELLS);
+        if (cells.size() > MAX_TOTAL_CELLS) {
+            throw new IllegalArgumentException("Cloud layout has " + cells.size() + " cells, max is " + MAX_TOTAL_CELLS);
         }
     }
 

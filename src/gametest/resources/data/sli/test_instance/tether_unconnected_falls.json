@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:tether_unconnected_falls",
+  "environment": "sli:tether_unconnected_falls",
+  "structure": "sli:open_sky",
+  "max_ticks": 100,
+  "sky_access": true
+}

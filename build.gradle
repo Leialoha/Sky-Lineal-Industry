@@ -103,7 +103,7 @@ var lwjglNatives = {
 }()
 
 dependencies {
-    compileOnly "maven.modrinth:iris:${iris_version}"
+    implementation "maven.modrinth:iris:${iris_version}"
     localRuntime "maven.modrinth:iris:${iris_version}"
     localRuntime "maven.modrinth:sodium:${sodium_version}"
 

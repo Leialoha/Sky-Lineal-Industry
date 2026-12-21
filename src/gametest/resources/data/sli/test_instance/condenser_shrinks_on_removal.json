@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_shrinks_on_removal",
+  "environment": "sli:condenser_shrinks_on_removal",
+  "structure": "sli:open_sky",
+  "max_ticks": 600,
+  "sky_access": true
+}

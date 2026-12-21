@@ -2,6 +2,7 @@ package dev.leialoha.mods.sli.boots;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
+import dev.leialoha.mods.sli.tether.SkyTethers;
 import dev.leialoha.mods.sli.platform.CloudSupport;
 import dev.leialoha.mods.sli.registry.SliItems;
 import java.util.HashMap;
@@ -55,7 +56,7 @@ public final class CloudBoots {
     }
 
     public static boolean canLaunchFrom(Player player) {
-        return !CloudCreation.onACloud(player) && CloudCreation.openSkyAbove(player);
+        return !SkyTethers.flying(player) && !CloudCreation.onACloud(player) && CloudCreation.openSkyAbove(player);
     }
 
     public static boolean wearing(Player player) {

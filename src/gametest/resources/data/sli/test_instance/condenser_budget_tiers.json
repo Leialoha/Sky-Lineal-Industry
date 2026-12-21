@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_budget_tiers",
+  "environment": "sli:condenser_budget_tiers",
+  "structure": "sli:open_sky",
+  "max_ticks": 600,
+  "sky_access": true
+}

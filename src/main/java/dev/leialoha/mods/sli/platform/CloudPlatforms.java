@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.island.IslandJobs;
@@ -66,6 +67,10 @@ public final class CloudPlatforms {
         }
         CloudLayout layout = saved.map(SavedIsland::layout).filter(found -> !found.cells().isEmpty()).orElse(fallbackLayout);
         CloudPlatformEntity platform = spawn(level, owner, layout, x, y, z);
+        saved.ifPresent(island -> {
+            platform.restoreGrowth(island.grown());
+            platform.syncIslands();
+        });
         if (saved.isEmpty()) {
             return Outcome.succeeded(platform, 0);
         }
@@ -89,7 +94,7 @@ public final class CloudPlatforms {
         }
         ServerLevel level = (ServerLevel) platform.level();
         BlockPos anchor = platform.anchor();
-        IslandCapture.Result capture = IslandCapture.capture(level, platform.layout(), anchor, skyHeight);
+        IslandCapture.Result capture = IslandCapture.capture(level, CloudCondensers.footprints(platform), anchor, skyHeight);
         if (!capture.accepted()) {
             return Outcome.failed(switch (capture.problem()) {
                 case GROUND -> Problem.GROUND;
@@ -107,14 +112,14 @@ public final class CloudPlatforms {
         if (Islands.hasSaved(level.getServer(), owner.get())) {
             return Outcome.failed(Problem.ALREADY_SAVED, null);
         }
-        SavedIsland island = Islands.snapshot(level, platform.layout(), anchor, capture.blocks());
+        SavedIsland island = Islands.snapshot(level, platform.rootLayout(), anchor, capture.blocks()).withGrown(platform.grown());
         try {
             Islands.save(level.getServer(), owner.get(), island);
         } catch (IOException exception) {
             SkyLinealIndustry.LOGGER.error("Could not save the island of {}", owner.get(), exception);
             return Outcome.failed(Problem.UNWRITABLE, null);
         }
-        IslandJobs.startBreak(level, owner.get(), platform, platform.layout(), anchor, capture.blocks(), then);
+        IslandJobs.startBreak(level, owner.get(), platform, platform.rootLayout(), platform.grown(), anchor, capture.blocks(), then);
         return Outcome.succeeded(platform, capture.blocks().size());
     }
 
@@ -131,6 +136,15 @@ public final class CloudPlatforms {
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
         return platform;
+    }
+
+    public static CloudPlatformEntity spawnIsland(ServerLevel level, CloudPlatformEntity main, int index, BlockPos anchor) {
+        CloudPlatformEntity island = new CloudPlatformEntity(SliEntities.CLOUD_PLATFORM.get(), level);
+        island.setPos(anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
+        island.configure(null, new CloudLayout(List.of(new CloudLayout.Cell(0, 0))));
+        island.linkIsland(main, index);
+        level.addFreshEntity(island);
+        return island;
     }
 
     public static BlockPos anchorFor(double x, double y, double z) {

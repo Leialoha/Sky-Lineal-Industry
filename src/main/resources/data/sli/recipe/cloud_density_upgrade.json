@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "sli:cloud_in_a_bottle",
+    "I": "minecraft:iron_ingot",
+    "L": "minecraft:lapis_lazuli"
+  },
+  "pattern": [
+    " L ",
+    "IBI",
+    " L "
+  ],
+  "result": {
+    "id": "sli:cloud_density_upgrade"
+  }
+}

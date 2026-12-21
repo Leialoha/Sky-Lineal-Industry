@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "running=false": { "model": "sli:block/cloud_condenser" },
+    "running=true": { "model": "sli:block/cloud_condenser" }
+  }
+}

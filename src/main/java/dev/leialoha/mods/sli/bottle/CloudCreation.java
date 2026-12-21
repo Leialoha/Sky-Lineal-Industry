@@ -35,6 +35,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import dev.leialoha.mods.sli.flight.SkyFlight;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -46,13 +49,14 @@ import org.jspecify.annotations.Nullable;
 
 @EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID)
 public final class CloudCreation {
-    public static final int LEVITATION_AMPLIFIER = 19;
+    public static final double LAUNCH_SPEED = 1.0;
+    private static final double LAUNCH_START = 0.6;
+    private static final double LAUNCH_ACCELERATION = 0.05;
     public static final int BOOST_CUTOFF = 4;
     public static final int FORM_DEPTH = 2;
     public static final int MISS_DEPTH = 8;
     public static final int APEX_TIMEOUT = 300;
     public static final int STALL_TICKS = 40;
-    private static final int EFFECT_DURATION = 20 * 60 * 5;
     private static final int SLOW_FALL_DURATION = 100;
     private static final int FALL_BACK_TIMEOUT = 20 * 60;
     private static final double STALL_SPEED = 0.01;
@@ -131,10 +135,10 @@ public final class CloudCreation {
                 .filter(platform -> platform.owner().filter(owner::equals).isPresent())
                 .findFirst()
                 .orElse(null);
-        player.addEffect(hidden(MobEffects.LEVITATION, EFFECT_DURATION, LEVITATION_AMPLIFIER));
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WIND_CHARGE_THROW, SoundSource.PLAYERS, 1.0F, 0.8F);
         level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY(), player.getZ(), 20, 0.4, 0.1, 0.4, 0.05);
         SESSIONS.put(owner, new Session(owner, level, player.getY(), tookBottle, target));
+        SkyFlight.grant(player, SkyFlight.LAUNCH);
     }
 
     private static boolean refuse(ServerPlayer player, String reason) {
@@ -183,17 +187,42 @@ public final class CloudCreation {
         }
     }
 
+    public static boolean boosting(UUID owner) {
+        Session session = SESSIONS.get(owner);
+        return session != null && session.boosting;
+    }
+
     private static boolean boosting(Session session, ServerPlayer player, double rise, double cutoff) {
-        if (!hasOurEffect(player, MobEffects.LEVITATION)) {
+        if (!session.boosting) {
             return false;
         }
         session.stalled = rise < STALL_SPEED ? session.stalled + 1 : 0;
         if (player.getY() >= cutoff) {
-            removeOurEffect(player, MobEffects.LEVITATION);
+            endBoost(session, player);
             session.ticks = 0;
             return false;
         }
+        push(session, player);
         return true;
+    }
+
+    private static void push(Session session, ServerPlayer player) {
+        session.speed = Math.min(LAUNCH_SPEED, session.speed + LAUNCH_ACCELERATION);
+        Vec3 known = player.getKnownMovement();
+        Vec3 motion = new Vec3(known.x, session.speed, known.z);
+        player.setDeltaMovement(motion);
+        player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(), motion));
+        if (player.getAbilities().flying) {
+            player.getAbilities().flying = false;
+            player.onUpdateAbilities();
+        }
+    }
+
+    private static void endBoost(Session session, @Nullable ServerPlayer player) {
+        session.boosting = false;
+        if (player != null) {
+            SkyFlight.revoke(player, SkyFlight.LAUNCH);
+        }
     }
 
     private static void travelling(Session session, ServerPlayer player, double rise, int skyHeight) {
@@ -313,7 +342,7 @@ public final class CloudCreation {
         if (CloudSupport.isSupported(player)) {
             return true;
         }
-        AABB around = player.getBoundingBox().inflate(CLOUD_SEARCH, 0.0, CLOUD_SEARCH).expandTowards(0.0, -LANDING_HEIGHT - 1.0, 0.0);
+        AABB around = player.getBoundingBox().inflate(CLOUD_SEARCH, LANDING_HEIGHT, CLOUD_SEARCH).expandTowards(0.0, -LANDING_HEIGHT/2 - 1.0, 0.0);
         for (CloudPlatformEntity platform : player.level().getEntitiesOfClass(CloudPlatformEntity.class, around)) {
             if (aboveTheCloud(player, platform)) {
                 return true;
@@ -350,7 +379,7 @@ public final class CloudCreation {
     }
 
     private static void fallBack(Session session, ServerPlayer player) {
-        removeOurEffect(player, MobEffects.LEVITATION);
+        endBoost(session, player);
         removeOurEffect(player, MobEffects.SLOW_FALLING);
         dissolve(session);
         session.phase = Phase.FALLING_BACK;
@@ -393,7 +422,7 @@ public final class CloudCreation {
         if (event.getEntity() instanceof ServerPlayer player) {
             Session session = SESSIONS.remove(player.getUUID());
             if (session != null) {
-                removeOurEffect(player, MobEffects.LEVITATION);
+                endBoost(session, player);
                 removeOurEffect(player, MobEffects.SLOW_FALLING);
                 dissolve(session);
                 if (session.returnsBottle()) {
@@ -441,7 +470,7 @@ public final class CloudCreation {
         if (player == null) {
             return;
         }
-        removeOurEffect(player, MobEffects.LEVITATION);
+        endBoost(session, player);
         removeOurEffect(player, MobEffects.SLOW_FALLING);
         if (success) {
             player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 1.0F, 0.8F);
@@ -473,6 +502,8 @@ public final class CloudCreation {
         double lastY;
         int ticks;
         int stalled;
+        boolean boosting = true;
+        double speed = LAUNCH_START;
         @Nullable CloudPlatformEntity platform;
         @Nullable CloudLayout layout;
 

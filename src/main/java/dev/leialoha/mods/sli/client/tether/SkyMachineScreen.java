@@ -1,0 +1,43 @@
+package dev.leialoha.mods.sli.client.tether;
+
+import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.machine.SkyMachineMenu;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Inventory;
+
+public final class SkyMachineScreen extends AbstractContainerScreen<SkyMachineMenu> {
+    private static final int RUNNING_COLOR = 0xFF3F6FBF;
+    private static final int STOPPED_COLOR = 0xFF8B3A3A;
+    private static final int TEXT_COLOR = 0xFF404040;
+
+    private final Identifier background;
+    private final String stats;
+
+    public SkyMachineScreen(SkyMachineMenu menu, Inventory inventory, Component title, String name) {
+        super(menu, inventory, title, 176, 133);
+        this.background = SkyLinealIndustry.id("textures/gui/container/" + name + ".png");
+        this.stats = "sli." + name + ".stats";
+        this.inventoryLabelY = this.imageHeight - 94;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        super.extractBackground(graphics, mouseX, mouseY, a);
+        int xo = (this.width - this.imageWidth) / 2;
+        int yo = (this.height - this.imageHeight) / 2;
+        graphics.blit(RenderPipelines.GUI_TEXTURED, this.background, xo, yo, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
+    }
+
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor graphics, int xm, int ym) {
+        super.extractLabels(graphics, xm, ym);
+        Component status = Component.translatable(this.menu.running() ? "sli.sky_tether.running" : "sli.sky_tether.stopped");
+        graphics.text(this.font, status, this.imageWidth - 8 - this.font.width(status), this.titleLabelY, this.menu.running() ? RUNNING_COLOR : STOPPED_COLOR, false);
+        Component stats = Component.translatable(this.stats, this.menu.primaryStat(), this.menu.secondaryStat());
+        graphics.text(this.font, stats, this.imageWidth - 8 - this.font.width(stats), this.inventoryLabelY, TEXT_COLOR, false);
+    }
+}

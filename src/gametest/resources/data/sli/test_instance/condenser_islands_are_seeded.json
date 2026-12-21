@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_islands_are_seeded",
+  "environment": "sli:condenser_islands_are_seeded",
+  "structure": "sli:open_sky",
+  "max_ticks": 100,
+  "sky_access": true
+}

@@ -14,6 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jspecify.annotations.Nullable;
@@ -23,6 +24,8 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
     private static final EntityDimensions SIZE = EntityDimensions.fixed(CloudLayout.CELL_SIZE, CloudLayout.THICKNESS);
 
     private boolean active;
+    private double width = CloudLayout.CELL_SIZE;
+    private double depth = CloudLayout.CELL_SIZE;
 
     CloudCellPart(CloudPlatformEntity parent) {
         super(parent);
@@ -33,8 +36,10 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
         return this.active;
     }
 
-    void place(double x, double y, double z, boolean active) {
+    void place(double x, double y, double z, double width, double depth, boolean active) {
         this.active = active;
+        this.width = width;
+        this.depth = depth;
         this.setPos(x, y, z);
         this.xo = x;
         this.yo = y;
@@ -78,6 +83,14 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
     @Override
     public boolean is(Entity other) {
         return this == other || this.getParent() == other;
+    }
+
+    @Override
+    protected AABB makeBoundingBox(Vec3 position) {
+        double halfWidth = (this.width > 0.0 ? this.width : CloudLayout.CELL_SIZE) / 2.0;
+        double halfDepth = (this.depth > 0.0 ? this.depth : CloudLayout.CELL_SIZE) / 2.0;
+        return new AABB(position.x - halfWidth, position.y, position.z - halfDepth,
+                position.x + halfWidth, position.y + CloudLayout.THICKNESS, position.z + halfDepth);
     }
 
     @Override

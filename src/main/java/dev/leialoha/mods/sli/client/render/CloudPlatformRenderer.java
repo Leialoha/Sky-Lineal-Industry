@@ -74,18 +74,23 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
         Vec3 camera = minecraft.gameRenderer.mainCamera().position();
         state.cameraInside = state.volume != null && insideBox(state.volume.volume(),
                 (float) (camera.x - baseX), (float) (camera.y - surface), (float) (camera.z - baseZ));
+        state.overlay.extract(entity, partialTicks);
     }
 
     @Override
     protected AABB getBoundingBoxForCulling(CloudPlatformEntity entity, float partialTicks) {
         AABB bounds = entity.layoutBounds();
-        return new AABB(bounds.minX - CloudPuffs.REACH, bounds.minY - CloudPuffs.DEPTH, bounds.minZ - CloudPuffs.REACH,
-                bounds.maxX + CloudPuffs.REACH, bounds.maxY + 1.0, bounds.maxZ + CloudPuffs.REACH);
+        double reach = CloudPuffs.REACH + TetherOverlay.FLIGHT_MARGIN;
+        return new AABB(bounds.minX - reach, bounds.minY - CloudPuffs.DEPTH, bounds.minZ - reach,
+                bounds.maxX + reach, bounds.maxY + 2.0, bounds.maxZ + reach);
     }
 
     @Override
     public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
         submitCloud(state, poseStack, collector);
+        if (!ShaderPacks.renderingShadowPass()) {
+            state.overlay.submit(poseStack, collector);
+        }
         super.submit(state, poseStack, collector, camera);
     }
 
@@ -262,5 +267,6 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
         float offsetX;
         float offsetY;
         float offsetZ;
+        final TetherOverlay overlay = new TetherOverlay();
     }
 }

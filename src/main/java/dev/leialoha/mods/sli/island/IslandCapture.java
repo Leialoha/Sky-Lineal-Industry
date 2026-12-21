@@ -13,15 +13,23 @@ import net.minecraft.world.level.Level;
 
 public final class IslandCapture {
     public static final int MAX_BLOCKS = 4096;
-    public static final int MAX_DISTANCE = 48;
+    public static final int MAX_DISTANCE = 96;
     private static final int CELL_BLOCKS = (int) CloudLayout.CELL_SIZE;
 
     private IslandCapture() {
     }
 
     public static Result capture(Level level, CloudLayout layout, BlockPos anchor, int skyHeight) {
+        return capture(level, List.of(new Footprint(layout, anchor)), anchor, skyHeight);
+    }
+
+    public static Result capture(Level level, List<Footprint> footprints, BlockPos anchor, int skyHeight) {
         Set<BlockPos> visited = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>(seeds(layout, anchor));
+        Set<BlockPos> start = new LinkedHashSet<>();
+        for (Footprint footprint : footprints) {
+            start.addAll(seeds(footprint.layout(), footprint.anchor()));
+        }
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>(start);
         List<BlockPos> island = new ArrayList<>();
         long maxDistanceSqr = (long) MAX_DISTANCE * MAX_DISTANCE;
         while (!queue.isEmpty()) {
@@ -82,6 +90,9 @@ public final class IslandCapture {
 
     private static long columnKey(int x, int z) {
         return (long) x << 32 | z & 0xFFFFFFFFL;
+    }
+
+    public record Footprint(CloudLayout layout, BlockPos anchor) {
     }
 
     public enum Problem {

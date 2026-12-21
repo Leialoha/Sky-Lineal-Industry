@@ -1,7 +1,17 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.island.IslandJobs;
+import dev.leialoha.mods.sli.condenser.CloudCondensers;
+import dev.leialoha.mods.sli.condenser.CloudGrowth;
+import dev.leialoha.mods.sli.weight.CloudGravity;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
@@ -12,6 +22,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -26,12 +37,34 @@ import org.jspecify.annotations.Nullable;
 public final class CloudPlatformEntity extends Entity implements IEntityWithComplexSpawn {
     private static final double ANCHOR_EPSILON = 1.0E-4;
     public static final int FORMING_TICKS = 20;
+    public static final int PART_POOL = 96;
+    private static final int CLAIM_REFRESH_TICKS = 40;
+    private static final int CELL_BLOCKS = (int) CloudLayout.CELL_SIZE;
+    private static final int ORPHAN_CHECK_TICKS = 100;
+    private static final int FADE_TICKS = 1200;
+    private static final int FADE_CHECK_TICKS = 20;
     private static final EntityDataAccessor<Long> FORMED_AT =
             SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Boolean> FADING =
+            SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<CloudClaims> CLAIMS =
+            SynchedEntityData.defineId(CloudPlatformEntity.class, CloudClaims.SERIALIZER);
 
-    private final CloudCellPart[] parts = new CloudCellPart[CloudLayout.MAX_CELLS];
-    private CloudLayout layout = new CloudLayout(List.of());
+    private final CloudCellPart[] parts = new CloudCellPart[PART_POOL];
+    private CloudLayout root = new CloudLayout(List.of());
+    private CloudLayout effective = this.root;
+    private Set<CloudLayout.Cell> cellSet = Set.of();
+    private Map<CloudLayout.Cell, Integer> density = Map.of();
+    private List<Rect> rects = List.of();
     private @Nullable UUID owner;
+    private boolean claimsDirty = true;
+    private int grown;
+    private int familyDensity;
+    private @Nullable UUID parent;
+    private int islandIndex = -1;
+    private @Nullable BlockPos parentAnchor;
+    private int fadeTicks = -1;
+    private Set<CloudLayout.Cell> fadeCells = Set.of();
 
     public CloudPlatformEntity(EntityType<? extends CloudPlatformEntity> type, Level level) {
         super(type, level);
@@ -44,8 +77,9 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
 
     public void configure(@Nullable UUID owner, CloudLayout layout) {
         this.owner = owner;
-        this.layout = layout;
-        this.placeParts();
+        this.root = layout;
+        this.claimsDirty = true;
+        this.applyClaims(this.entityData.get(CLAIMS));
     }
 
     public Optional<UUID> owner() {
@@ -53,7 +87,32 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     }
 
     public CloudLayout layout() {
-        return this.layout;
+        return this.effective;
+    }
+
+    public CloudLayout rootLayout() {
+        return this.root;
+    }
+
+    public CloudClaims claims() {
+        return this.entityData.get(CLAIMS);
+    }
+
+    public int densityAt(CloudLayout.Cell cell) {
+        return this.density.getOrDefault(cell, 0);
+    }
+
+    public CloudLayout.Cell cellAt(int blockX, int blockZ) {
+        BlockPos anchor = this.anchor();
+        return new CloudLayout.Cell(Math.floorDiv(blockX - anchor.getX(), CELL_BLOCKS), Math.floorDiv(blockZ - anchor.getZ(), CELL_BLOCKS));
+    }
+
+    public int densityAtBlock(int relativeX, int relativeZ) {
+        return this.densityAt(new CloudLayout.Cell(Math.floorDiv(relativeX, CELL_BLOCKS), Math.floorDiv(relativeZ, CELL_BLOCKS)));
+    }
+
+    public boolean covers(CloudLayout.Cell cell) {
+        return this.cellSet.contains(cell);
     }
 
     public double surfaceY() {
@@ -67,14 +126,227 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
                 Mth.floor(this.getZ() + ANCHOR_EPSILON));
     }
 
+    public int grown() {
+        return this.grown;
+    }
+
+    public boolean isIsland() {
+        return this.parent != null;
+    }
+
+    public int islandIndex() {
+        return this.islandIndex;
+    }
+
+    public Optional<UUID> parent() {
+        return Optional.ofNullable(this.parent);
+    }
+
+    public void linkIsland(CloudPlatformEntity main, int index) {
+        this.parent = main.getUUID();
+        this.islandIndex = index;
+        this.parentAnchor = main.anchor();
+        this.claimsDirty = true;
+    }
+
+    public List<CloudPlatformEntity> islands() {
+        double reach = CloudGrowth.ISLAND_MAX_DISTANCE + CloudGrowth.ISLAND_REACH + CloudLayout.CELL_SIZE * 2;
+        AABB around = new AABB(this.anchor()).inflate(reach, CloudGrowth.ISLAND_MAX_RISE + 4, reach);
+        UUID self = this.getUUID();
+        return this.level().getEntitiesOfClass(CloudPlatformEntity.class, around, platform -> self.equals(platform.parent) && !platform.isRemoved() && !platform.fading());
+    }
+
+    private @Nullable CloudPlatformEntity mainCloud(ServerLevel level) {
+        return this.parent != null && level.getEntity(this.parent) instanceof CloudPlatformEntity main && !main.isRemoved() ? main : null;
+    }
+
+    public void vanish() {
+        if (!(this.level() instanceof ServerLevel level)) {
+            this.discard();
+            return;
+        }
+        if (this.fadeTicks >= 0) {
+            return;
+        }
+        this.fadeCells = this.cellSet;
+        this.fadeTicks = FADE_TICKS;
+        this.entityData.set(FADING, true);
+        this.entityData.set(CLAIMS, CloudClaims.EMPTY);
+        this.applyClaims(CloudClaims.EMPTY);
+        BlockPos anchor = this.anchor();
+        for (CloudLayout.Cell cell : this.fadeCells) {
+            this.queueColumns(level, anchor, cell);
+        }
+    }
+
+    private boolean fadeSettled(ServerLevel level) {
+        BlockPos anchor = this.anchor();
+        boolean settled = true;
+        for (CloudLayout.Cell cell : this.fadeCells) {
+            for (int dx = 0; dx < CELL_BLOCKS; dx++) {
+                for (int dz = 0; dz < CELL_BLOCKS; dz++) {
+                    BlockPos pos = new BlockPos(anchor.getX() + cell.x() * CELL_BLOCKS + dx, anchor.getY(), anchor.getZ() + cell.z() * CELL_BLOCKS + dz);
+                    if (level.isLoaded(pos) && !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
+                        CloudGravity.queue(level, pos);
+                        settled = false;
+                    }
+                }
+            }
+        }
+        return settled;
+    }
+
+    public boolean fading() {
+        return this.entityData.get(FADING);
+    }
+
+    private void queueColumns(ServerLevel level, BlockPos anchor, CloudLayout.Cell cell) {
+        for (int dx = 0; dx < CELL_BLOCKS; dx++) {
+            for (int dz = 0; dz < CELL_BLOCKS; dz++) {
+                CloudGravity.queue(level, new BlockPos(anchor.getX() + cell.x() * CELL_BLOCKS + dx, anchor.getY(), anchor.getZ() + cell.z() * CELL_BLOCKS + dz));
+            }
+        }
+    }
+
+    public void syncIslands() {
+        if (!(this.level() instanceof ServerLevel level) || this.isIsland()) {
+            return;
+        }
+        List<CloudPlatformEntity> existing = this.islands();
+        BlockPos anchor = this.anchor();
+        for (CloudGrowth.Island island : CloudCondensers.islands(this)) {
+            int count = CloudCondensers.islandCount(this, island.index(), this.grown);
+            CloudPlatformEntity found = null;
+            for (CloudPlatformEntity platform : existing) {
+                if (platform.islandIndex == island.index()) {
+                    if (found == null) {
+                        found = platform;
+                    } else {
+                        platform.discard();
+                    }
+                }
+            }
+            if (found != null) {
+                found.markClaimsDirty();
+            } else if (count > 0) {
+                BlockPos at = anchor.offset(island.offset());
+                if (level.areEntitiesLoaded(ChunkPos.pack(at))) {
+                    CloudPlatforms.spawnIsland(level, this, island.index(), at);
+                }
+            }
+        }
+    }
+
+    public void restoreGrowth(int grown) {
+        this.grown = Math.max(0, grown);
+        this.claimsDirty = true;
+    }
+
+    private boolean settled(ServerLevel level) {
+        if (this.owner != null && IslandJobs.busy(this.owner)) {
+            return false;
+        }
+        AABB bounds = this.layoutBounds();
+        return level.hasChunksAt(Mth.floor(bounds.minX), Mth.floor(bounds.minZ), Mth.floor(bounds.maxX), Mth.floor(bounds.maxZ));
+    }
+
+    private void grow(ServerLevel level) {
+        if (this.isIsland() || !this.claimsDirty && this.tickCount % CloudCondensers.GROWTH_TICKS != 0 || !this.settled(level)) {
+            return;
+        }
+        CloudCondensers.Power power = CloudCondensers.power(this);
+        int limit = Math.min(power.budget(), CloudCondensers.maxGrowth(this));
+        if (this.grown > limit) {
+            this.grown = limit;
+            this.claimsDirty = true;
+        } else if (this.grown < limit && this.tickCount % CloudCondensers.GROWTH_TICKS == 0) {
+            this.grown++;
+            this.claimsDirty = true;
+        }
+    }
+
+    public void markClaimsDirty() {
+        this.claimsDirty = true;
+    }
+
+    public void refreshClaims() {
+        this.claimsDirty = false;
+        if (!(this.level() instanceof ServerLevel level) || this.fadeTicks >= 0) {
+            return;
+        }
+        CloudClaims next;
+        if (this.isIsland()) {
+            CloudPlatformEntity main = this.mainCloud(level);
+            if (main == null) {
+                return;
+            }
+            int count = CloudCondensers.islandCount(main, this.islandIndex, main.grown);
+            if (count <= 0) {
+                this.vanish();
+                return;
+            }
+            List<CloudLayout.Cell> cells = CloudCondensers.islands(main).get(this.islandIndex).cells();
+            next = CloudCondensers.claims(this.root, cells, count, main.familyDensity);
+        } else if (this.settled(level)) {
+            CloudCondensers.Power power = CloudCondensers.power(this);
+            this.grown = Math.min(this.grown, power.budget());
+            this.familyDensity = power.density();
+            next = CloudCondensers.claims(this, this.grown, power.density());
+        } else {
+            next = CloudCondensers.claims(this, this.grown, this.familyDensity);
+        }
+        if (!this.isIsland()) {
+            this.syncIslands();
+        }
+        if (next.equals(this.entityData.get(CLAIMS))) {
+            return;
+        }
+        Set<CloudLayout.Cell> before = this.cellSet;
+        Map<CloudLayout.Cell, Integer> densityBefore = this.density;
+        this.entityData.set(CLAIMS, next);
+        this.applyClaims(next);
+        BlockPos anchor = this.anchor();
+        for (CloudLayout.Cell cell : before) {
+            if (!this.cellSet.contains(cell) || this.densityAt(cell) < densityBefore.getOrDefault(cell, 0)) {
+                this.queueColumns(level, anchor, cell);
+            }
+        }
+    }
+
+    private void applyClaims(CloudClaims claims) {
+        Set<CloudLayout.Cell> cells = new LinkedHashSet<>();
+        if (this.entityData.get(FADING)) {
+            claims = CloudClaims.EMPTY;
+        } else {
+            cells.addAll(this.root.cells());
+        }
+        Map<CloudLayout.Cell, Integer> density = new HashMap<>();
+        for (CloudClaims.Claim claim : claims.claims()) {
+            if (cells.size() >= CloudLayout.MAX_TOTAL_CELLS && !cells.contains(claim.cell())) {
+                continue;
+            }
+            cells.add(claim.cell());
+            if (claim.density() > 0) {
+                density.put(claim.cell(), claim.density());
+            }
+        }
+        this.effective = new CloudLayout(new ArrayList<>(cells));
+        this.cellSet = Set.copyOf(cells);
+        this.density = Map.copyOf(density);
+        this.rects = Rect.cover(cells);
+        this.placeParts();
+    }
+
     private void placeParts() {
-        List<CloudLayout.Cell> cells = this.layout.cells();
         for (int i = 0; i < this.parts.length; i++) {
-            if (i < cells.size()) {
-                CloudLayout.Cell cell = cells.get(i);
-                this.parts[i].place(this.getX() + this.layout.centerX(cell), this.getY(), this.getZ() + this.layout.centerZ(cell), true);
+            if (i < this.rects.size()) {
+                Rect rect = this.rects.get(i);
+                double width = rect.width() * CloudLayout.CELL_SIZE;
+                double depth = rect.depth() * CloudLayout.CELL_SIZE;
+                this.parts[i].place(this.getX() + rect.x() * CloudLayout.CELL_SIZE + width / 2.0, this.getY(),
+                        this.getZ() + rect.z() * CloudLayout.CELL_SIZE + depth / 2.0, width, depth, true);
             } else {
-                this.parts[i].place(this.getX(), this.getY(), this.getZ(), false);
+                this.parts[i].place(this.getX(), this.getY(), this.getZ(), CloudLayout.CELL_SIZE, CloudLayout.CELL_SIZE, false);
             }
         }
     }
@@ -90,7 +362,40 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     @Override
     public void tick() {
         super.tick();
+        if (this.level() instanceof ServerLevel level) {
+            if (this.fadeTicks >= 0) {
+                if (this.fadeTicks-- == 0 || this.tickCount % FADE_CHECK_TICKS == 0 && this.fadeSettled(level)) {
+                    this.discard();
+                }
+                return;
+            }
+            if (this.isIsland() && this.tickCount % ORPHAN_CHECK_TICKS == 0 && this.parentAnchor != null
+                    && level.areEntitiesLoaded(ChunkPos.pack(this.parentAnchor)) && this.mainCloud(level) == null) {
+                this.vanish();
+                return;
+            }
+            this.grow(level);
+            if (this.claimsDirty || this.tickCount % CLAIM_REFRESH_TICKS == 0) {
+                this.refreshClaims();
+            }
+        }
         this.placeParts();
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        if (reason.shouldDestroy() && !this.isIsland() && this.fadeTicks < 0 && this.level() instanceof ServerLevel) {
+            this.islands().forEach(CloudPlatformEntity::vanish);
+        }
+        super.remove(reason);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
+        super.onSyncedDataUpdated(accessor);
+        if ((CLAIMS.equals(accessor) || FADING.equals(accessor)) && this.parts != null && this.level().isClientSide()) {
+            this.applyClaims(this.entityData.get(CLAIMS));
+        }
     }
 
     @Override
@@ -113,23 +418,23 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
 
     @Override
     public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
-        CloudLayout.STREAM_CODEC.encode(buffer, this.layout);
+        CloudLayout.STREAM_CODEC.encode(buffer, this.root);
     }
 
     @Override
     public void readSpawnData(RegistryFriendlyByteBuf buffer) {
-        this.layout = CloudLayout.STREAM_CODEC.decode(buffer);
-        this.placeParts();
+        this.root = CloudLayout.STREAM_CODEC.decode(buffer);
+        this.applyClaims(this.entityData.get(CLAIMS));
     }
 
     public AABB layoutBounds() {
-        double radius = this.layout.radius();
+        double radius = this.effective.radius();
         return new AABB(this.getX() - radius, this.getY(), this.getZ() - radius, this.getX() + radius, this.surfaceY(), this.getZ() + radius);
     }
 
     @Override
     public boolean shouldRenderAtSqrDistance(double distance) {
-        double range = Math.max(64.0, this.layout.radius() * 4.0) * getViewScale();
+        double range = Math.max(64.0, this.effective.radius() * 4.0) * getViewScale();
         return distance < range * range;
     }
 
@@ -164,18 +469,74 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder entityData) {
         entityData.define(FORMED_AT, Long.MIN_VALUE);
+        entityData.define(CLAIMS, CloudClaims.EMPTY);
+        entityData.define(FADING, false);
     }
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         this.owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
-        this.layout = input.read("layout", CloudLayout.CODEC).orElseGet(() -> new CloudLayout(List.of()));
-        this.placeParts();
+        this.root = input.read("layout", CloudLayout.CODEC).orElseGet(() -> new CloudLayout(List.of()));
+        this.grown = input.getIntOr("grown", 0);
+        this.familyDensity = input.getIntOr("family_density", 0);
+        this.parent = input.read("parent", UUIDUtil.CODEC).orElse(null);
+        this.islandIndex = input.getIntOr("island", -1);
+        this.parentAnchor = input.read("parent_anchor", BlockPos.CODEC).orElse(null);
+        this.claimsDirty = true;
+        this.applyClaims(this.entityData.get(CLAIMS));
     }
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         output.storeNullable("owner", UUIDUtil.CODEC, this.owner);
-        output.store("layout", CloudLayout.CODEC, this.layout);
+        output.store("layout", CloudLayout.CODEC, this.root);
+        output.putInt("grown", this.grown);
+        output.putInt("family_density", this.familyDensity);
+        output.storeNullable("parent", UUIDUtil.CODEC, this.parent);
+        output.putInt("island", this.islandIndex);
+        output.storeNullable("parent_anchor", BlockPos.CODEC, this.parentAnchor);
+    }
+
+    record Rect(int x, int z, int width, int depth) {
+        static List<Rect> cover(Set<CloudLayout.Cell> cells) {
+            List<CloudLayout.Cell> sorted = new ArrayList<>(cells);
+            sorted.sort((a, b) -> a.z() != b.z() ? Integer.compare(a.z(), b.z()) : Integer.compare(a.x(), b.x()));
+            Set<CloudLayout.Cell> used = new HashSet<>();
+            List<Rect> rects = new ArrayList<>();
+            for (CloudLayout.Cell start : sorted) {
+                if (used.contains(start)) {
+                    continue;
+                }
+                int width = 1;
+                while (free(cells, used, start.x() + width, start.z())) {
+                    width++;
+                }
+                int depth = 1;
+                while (rowFree(cells, used, start.x(), start.z() + depth, width)) {
+                    depth++;
+                }
+                for (int dz = 0; dz < depth; dz++) {
+                    for (int dx = 0; dx < width; dx++) {
+                        used.add(new CloudLayout.Cell(start.x() + dx, start.z() + dz));
+                    }
+                }
+                rects.add(new Rect(start.x(), start.z(), width, depth));
+            }
+            return List.copyOf(rects);
+        }
+
+        private static boolean free(Set<CloudLayout.Cell> cells, Set<CloudLayout.Cell> used, int x, int z) {
+            CloudLayout.Cell cell = new CloudLayout.Cell(x, z);
+            return cells.contains(cell) && !used.contains(cell);
+        }
+
+        private static boolean rowFree(Set<CloudLayout.Cell> cells, Set<CloudLayout.Cell> used, int x, int z, int width) {
+            for (int dx = 0; dx < width; dx++) {
+                if (!free(cells, used, x + dx, z)) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 }

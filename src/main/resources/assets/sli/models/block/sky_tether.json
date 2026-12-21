@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "sli:block/sky_tether_bottom",
+    "side": "sli:block/sky_tether_side",
+    "top": "sli:block/sky_tether_top"
+  }
+}

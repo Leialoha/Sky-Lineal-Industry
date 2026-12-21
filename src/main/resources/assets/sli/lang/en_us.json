@@ -33,5 +33,15 @@
   "sli.configuration.section.sli-synced.toml.title": "Sky-Lineal Industry Server",
   "sli.configuration.skyHeight": "Sky height: island blocks below it count as ground",
   "sli.configuration.cloudBlockLimit": "Heaviest block a cloud holds; heavier blocks sink through",
-  "sli.configuration.cloudColumnLoad": "Total weight one cloud column holds"
+  "sli.configuration.cloudColumnLoad": "Total weight one cloud column holds",
+  "block.sli.sky_tether": "Sky Tether",
+  "item.sli.cloud_expansion_upgrade": "Cloud Expansion Upgrade",
+  "item.sli.cloud_density_upgrade": "Cloud Density Upgrade",
+  "container.sli.sky_tether": "Sky Tether",
+  "sli.sky_tether.running": "Running",
+  "sli.sky_tether.stopped": "Stopped",
+  "sli.sky_tether.stats": "Range %s blocks",
+  "block.sli.cloud_condenser": "Cloud Condenser",
+  "container.sli.cloud_condenser": "Cloud Condenser",
+  "sli.cloud_condenser.stats": "Growth %s · Density %s"
 }

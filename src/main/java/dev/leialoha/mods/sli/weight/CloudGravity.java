@@ -6,6 +6,7 @@ import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
 import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.platform.CloudGround;
+import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
@@ -32,6 +33,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class CloudGravity {
     public static final String SINKING_TAG = SkyLinealIndustry.MOD_ID + ".sinking";
     private static final int CHECKS_PER_TICK = 256;
+    private static final int SCANS_PER_TICK = 16384;
     private static final int MAX_COLUMN = 384;
 
     private static final Map<ServerLevel, LinkedHashSet<BlockPos>> PENDING = new IdentityHashMap<>();
@@ -58,8 +60,14 @@ public final class CloudGravity {
     @SubscribeEvent
     static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
         if (event.getLevel() instanceof ServerLevel level) {
-            queue(level, event.getPos());
-            queue(level, event.getPos().above());
+            queueSolid(level, event.getPos());
+            queueSolid(level, event.getPos().above());
+        }
+    }
+
+    private static void queueSolid(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos) || !level.getBlockState(pos).isAir()) {
+            queue(level, pos);
         }
     }
 
@@ -69,14 +77,21 @@ public final class CloudGravity {
             return;
         }
         int budget = CHECKS_PER_TICK;
+        int scans = SCANS_PER_TICK;
         Iterator<Map.Entry<ServerLevel, LinkedHashSet<BlockPos>>> levels = PENDING.entrySet().iterator();
         List<Map.Entry<ServerLevel, BlockPos>> batch = new ArrayList<>();
-        while (levels.hasNext() && budget > 0) {
+        while (levels.hasNext() && budget > 0 && scans > 0) {
             Map.Entry<ServerLevel, LinkedHashSet<BlockPos>> entry = levels.next();
+            ServerLevel level = entry.getKey();
             Iterator<BlockPos> positions = entry.getValue().iterator();
-            while (positions.hasNext() && budget > 0) {
-                batch.add(Map.entry(entry.getKey(), positions.next()));
+            while (positions.hasNext() && budget > 0 && scans > 0) {
+                BlockPos pos = positions.next();
                 positions.remove();
+                scans--;
+                if (!level.isLoaded(pos) || level.getBlockState(pos).isAir()) {
+                    continue;
+                }
+                batch.add(Map.entry(level, pos));
                 budget--;
             }
             if (entry.getValue().isEmpty()) {
@@ -102,7 +117,7 @@ public final class CloudGravity {
             return;
         }
         if (CloudGround.supports(level, pos)) {
-            if (CloudWeights.weight(state) > SliServerConfig.blockLimit()) {
+            if (CloudWeights.weight(state) > blockLimit(level, pos)) {
                 fall(level, pos, state, true);
             } else {
                 checkColumn(level, pos);
@@ -122,6 +137,14 @@ public final class CloudGravity {
         if (CloudGround.supports(level, base)) {
             checkColumn(level, base);
         }
+    }
+
+    public static int blockLimit(ServerLevel level, BlockPos pos) {
+        return SliServerConfig.blockLimit() + CloudCondensers.DENSITY_LIMIT_STEP * CloudGround.density(level, pos);
+    }
+
+    public static int columnLoad(ServerLevel level, BlockPos pos) {
+        return SliServerConfig.columnLoad() + CloudCondensers.DENSITY_LOAD_STEP * CloudGround.density(level, pos);
     }
 
     private static boolean isSubject(ServerLevel level, BlockPos pos, BlockState state) {
@@ -154,7 +177,7 @@ public final class CloudGravity {
             column.add(cursor.immutable());
             cursor.move(0, 1, 0);
         }
-        int sinking = Math.min(CloudLoad.sinkCount(weights, SliServerConfig.columnLoad()), column.size());
+        int sinking = Math.min(CloudLoad.sinkCount(weights, columnLoad(level, base)), column.size());
         if (sinking == 0) {
             return;
         }

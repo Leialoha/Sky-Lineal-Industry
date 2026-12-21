@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "sli:cloud_in_a_bottle",
+    "C": "minecraft:copper_ingot",
+    "I": "minecraft:iron_ingot",
+    "X": "minecraft:iron_block"
+  },
+  "pattern": [
+    "CBC",
+    "IXI",
+    "CBC"
+  ],
+  "result": {
+    "id": "sli:sky_tether"
+  }
+}

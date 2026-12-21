@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_islands_survive_dissolve",
+  "environment": "sli:condenser_islands_survive_dissolve",
+  "structure": "sli:huge_sky",
+  "max_ticks": 1600,
+  "sky_access": true
+}

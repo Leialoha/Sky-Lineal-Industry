@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "running=false": { "model": "sli:block/sky_tether" },
+    "running=true": { "model": "sli:block/sky_tether" }
+  }
+}

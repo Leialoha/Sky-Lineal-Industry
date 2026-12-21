@@ -22,8 +22,19 @@ public final class CloudGround {
                 && Math.abs(part.getBoundingBox().maxY - pos.getY()) <= SURFACE_TOLERANCE).isEmpty();
     }
 
+    public static int density(Level level, BlockPos pos) {
+        int best = 0;
+        for (CloudPlatformEntity platform : level.getEntitiesOfClass(CloudPlatformEntity.class, new AABB(pos).inflate(CloudLayout.MAX_REACH))) {
+            CloudLayout.Cell cell = platform.cellAt(pos.getX(), pos.getZ());
+            if (platform.covers(cell)) {
+                best = Math.max(best, platform.densityAt(cell));
+            }
+        }
+        return best;
+    }
+
     public static boolean nearCloud(Level level, BlockPos pos) {
-        AABB area = new AABB(pos).inflate(IslandCapture.MAX_DISTANCE);
+        AABB area = new AABB(pos).inflate(CloudLayout.MAX_REACH);
         return !level.getEntitiesOfClass(CloudPlatformEntity.class, area).isEmpty();
     }
 }

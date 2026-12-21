@@ -18,16 +18,28 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
-public record SavedIsland(CloudLayout layout, List<Entry> blocks) {
+public record SavedIsland(CloudLayout layout, List<Entry> blocks, int grown) {
     public static final int FORMAT = 1;
 
     public SavedIsland {
         blocks = List.copyOf(blocks);
+        grown = Math.max(0, grown);
+    }
+
+    public SavedIsland(CloudLayout layout, List<Entry> blocks) {
+        this(layout, blocks, 0);
+    }
+
+    public SavedIsland withGrown(int grown) {
+        return new SavedIsland(this.layout, this.blocks, grown);
     }
 
     public CompoundTag write() {
         CompoundTag root = new CompoundTag();
         root.putInt("format", FORMAT);
+        if (this.grown > 0) {
+            root.putInt("grown", this.grown);
+        }
         CloudLayout.CODEC.encodeStart(NbtOps.INSTANCE, this.layout).ifSuccess(layout -> root.put("layout", layout));
         Map<BlockState, Integer> indices = new LinkedHashMap<>();
         ListTag palette = new ListTag();
@@ -73,7 +85,7 @@ public record SavedIsland(CloudLayout layout, List<Entry> blocks) {
             Optional<CompoundTag> blockEntity = block.getCompound("block_entity");
             entries.add(new Entry(new BlockPos(pos[0], pos[1], pos[2]), palette.get(index), blockEntity.orElse(null)));
         }
-        return new SavedIsland(layout, entries);
+        return new SavedIsland(layout, entries, root.getIntOr("grown", 0));
     }
 
     public record Entry(BlockPos offset, BlockState state, @Nullable CompoundTag blockEntity) {

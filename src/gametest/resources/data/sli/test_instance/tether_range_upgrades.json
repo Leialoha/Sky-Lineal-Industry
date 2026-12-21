@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:tether_range_upgrades",
+  "environment": "sli:tether_range_upgrades",
+  "structure": "sli:open_sky",
+  "max_ticks": 600,
+  "sky_access": true
+}

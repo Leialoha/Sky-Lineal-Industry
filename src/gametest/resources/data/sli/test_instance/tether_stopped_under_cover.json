@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:tether_stopped_under_cover",
+  "environment": "sli:tether_stopped_under_cover",
+  "structure": "sli:open_sky",
+  "max_ticks": 200,
+  "sky_access": true
+}

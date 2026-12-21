@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_islands_grow_after_main",
+  "environment": "sli:condenser_islands_grow_after_main",
+  "structure": "sli:huge_sky",
+  "max_ticks": 1200,
+  "sky_access": true
+}

@@ -2,12 +2,15 @@ package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
+import dev.leialoha.mods.sli.platform.CloudClaims;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 public final class SliEntities {
     private static final DeferredRegister.Entities ENTITIES = DeferredRegister.createEntities(SkyLinealIndustry.MOD_ID);
@@ -24,10 +27,18 @@ public final class SliEntities {
             MobCategory.MISC,
             builder -> builder.sized(0.25F, 0.25F).noLootTable().noSummon().fireImmune().clientTrackingRange(8).updateInterval(1));
 
+    private static final DeferredRegister<EntityDataSerializer<?>> SERIALIZERS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ENTITY_DATA_SERIALIZERS, SkyLinealIndustry.MOD_ID);
+
+    static {
+        SERIALIZERS.register("cloud_claims", () -> CloudClaims.SERIALIZER);
+    }
+
     private SliEntities() {
     }
 
     public static void register(IEventBus modBus) {
         ENTITIES.register(modBus);
+        SERIALIZERS.register(modBus);
     }
 }

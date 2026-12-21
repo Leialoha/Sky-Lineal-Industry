@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:condenser_density",
+  "environment": "sli:condenser_density",
+  "structure": "sli:open_sky",
+  "max_ticks": 600,
+  "sky_access": true
+}

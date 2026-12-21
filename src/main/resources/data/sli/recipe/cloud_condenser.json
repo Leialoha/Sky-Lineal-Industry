@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "sli:cloud_in_a_bottle",
+    "C": "minecraft:copper_ingot",
+    "G": "#c:glass_blocks/colorless",
+    "U": "minecraft:cauldron"
+  },
+  "pattern": [
+    "GBG",
+    "CUC",
+    "GBG"
+  ],
+  "result": {
+    "id": "sli:cloud_condenser"
+  }
+}
