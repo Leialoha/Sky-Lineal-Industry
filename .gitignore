@@ -42,3 +42,6 @@ repo/
 ### Local planning files, never committed
 CLAUDE.md
 docs/PROJECT.md
+
+### Game logs from dev runs
+logs/
