@@ -1,7 +1,0 @@
-{
-  "type": "minecraft:function",
-  "function": "sli:creation_miss_dissolves",
-  "environment": "minecraft:default",
-  "structure": "sli:empty",
-  "max_ticks": 200
-}

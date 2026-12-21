@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class IrisIsolationTest {
-    private static final Path SOURCES = Path.of("src", "main", "java");
+    private static final Path SOURCES = Path.of(System.getProperty("sli.javaSources", "src/main/java"));
     private static final Path IRIS_PACKAGE = Path.of("dev", "leialoha", "mods", "sli", "client", "compat", "iris");
 
     @Test

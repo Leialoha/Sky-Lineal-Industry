@@ -1,5 +1,7 @@
 package dev.leialoha.mods.sli.gametest;
 
+import dev.silentsean.mod.testkit.GameTestCase;
+import dev.silentsean.mod.testkit.GameTests;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.registry.SliEntities;
@@ -31,9 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
@@ -47,46 +47,18 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
-final class TetherGameTests {
-    private static final Vec3 CLOUD = new Vec3(12.0, 1.75, 12.0);
-    private static final Vec3 WIDE_CLOUD = new Vec3(48.0, 5.75, 48.0);
-    private static final Vec3 HUGE_CLOUD = new Vec3(100.0, 1.75, 100.0);
+@GameTests(SkyLinealIndustry.MOD_ID)
+public final class TetherGameTests {
+    private static final Vec3 CLOUD = new Vec3(12.0, 2.75, 12.0);
+    private static final Vec3 WIDE_CLOUD = new Vec3(48.0, 6.75, 48.0);
+    private static final Vec3 HUGE_CLOUD = new Vec3(100.0, 2.75, 100.0);
     private static final int FULL_CONDENSER = 3 * CloudCondensers.CELLS_PER_TIER;
     private static final int CLOUD_ONLY = 1;
     private static final int TIER = CloudCondensers.CELLS_PER_TIER;
     private static final int ALL = 10_000;
 
-    private static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
-            DeferredRegister.create(Registries.TEST_FUNCTION, SkyLinealIndustry.MOD_ID);
-
-    static {
-        TEST_FUNCTIONS.register("tether_hover_when_running", () -> TetherGameTests::hoverWhenRunning);
-        TEST_FUNCTIONS.register("tether_stopped_under_cover", () -> TetherGameTests::stoppedUnderCover);
-        TEST_FUNCTIONS.register("tether_range_upgrades", () -> TetherGameTests::rangeUpgrades);
-        TEST_FUNCTIONS.register("tether_unconnected_falls", () -> TetherGameTests::unconnectedFalls);
-        TEST_FUNCTIONS.register("tether_recipes", () -> TetherGameTests::recipes);
-        TEST_FUNCTIONS.register("tether_flight_boots_save", () -> TetherGameTests::flightBootsSave);
-        TEST_FUNCTIONS.register("condenser_growth_survives_reload", () -> TetherGameTests::growthSurvivesReload);
-        TEST_FUNCTIONS.register("condenser_grows_gradually", () -> TetherGameTests::growsGradually);
-        TEST_FUNCTIONS.register("condenser_growth_is_seeded", () -> TetherGameTests::growthIsSeeded);
-        TEST_FUNCTIONS.register("condenser_budget_tiers", () -> TetherGameTests::budgetTiers);
-        TEST_FUNCTIONS.register("condenser_budgets_add", () -> TetherGameTests::budgetsAdd);
-        TEST_FUNCTIONS.register("condenser_shrinks_on_removal", () -> TetherGameTests::shrinksOnRemoval);
-        TEST_FUNCTIONS.register("condenser_density", () -> TetherGameTests::density);
-        TEST_FUNCTIONS.register("condenser_survives_dissolve", () -> TetherGameTests::survivesDissolve);
-        TEST_FUNCTIONS.register("condenser_islands_are_seeded", () -> TetherGameTests::islandsAreSeeded);
-        TEST_FUNCTIONS.register("condenser_islands_grow_after_main", () -> TetherGameTests::islandsGrowAfterMain);
-        TEST_FUNCTIONS.register("condenser_islands_survive_dissolve", () -> TetherGameTests::islandsSurviveDissolve);
-    }
-
     private TetherGameTests() {
-    }
-
-    static void register(IEventBus modBus) {
-        TEST_FUNCTIONS.register(modBus);
     }
 
     private static CloudPlatformEntity cloud(GameTestHelper helper, UUID owner) {
@@ -139,7 +111,8 @@ final class TetherGameTests {
         return player;
     }
 
-    private static void hoverWhenRunning(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.tether_hover_when_running", timeoutTicks = 200, skyAccess = true)
+    public static void hoverWhenRunning(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -167,7 +140,8 @@ final class TetherGameTests {
         return platform.getX() + (maxX + 1) * CloudLayout.CELL_SIZE + SkyTethers.FLIGHT_MARGIN;
     }
 
-    private static void stoppedUnderCover(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.tether_stopped_under_cover", timeoutTicks = 200, skyAccess = true)
+    public static void stoppedUnderCover(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = CloudPlatforms.spawn(level, UUID.randomUUID(),
                 new CloudLayout(List.of(new CloudLayout.Cell(0, 0), new CloudLayout.Cell(1, 0))), helper.absoluteVec(CLOUD).x, helper.absoluteVec(CLOUD).y, helper.absoluteVec(CLOUD).z);
@@ -193,7 +167,8 @@ final class TetherGameTests {
         });
     }
 
-    private static void rangeUpgrades(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.tether_range_upgrades", timeoutTicks = 600, skyAccess = true)
+    public static void rangeUpgrades(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -222,7 +197,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void unconnectedFalls(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.tether_unconnected_falls", skyAccess = true)
+    public static void unconnectedFalls(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos stray = platform.anchor().east(6);
@@ -237,7 +213,8 @@ final class TetherGameTests {
         });
     }
 
-    private static void growsGradually(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_grows_gradually", timeoutTicks = 600, skyAccess = true)
+    public static void growsGradually(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         condenser(level, platform.anchor());
@@ -258,7 +235,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void growthIsSeeded(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_growth_is_seeded", timeoutTicks = 600, skyAccess = true)
+    public static void growthIsSeeded(GameTestHelper helper) {
         CloudLayout root = CloudLayout.generate(42L, new UUID(1L, 2L));
         List<CloudLayout.Cell> sequence = CloudGrowth.sequence(42L, new UUID(1L, 2L), root);
         helper.assertValueEqual(sequence, CloudGrowth.sequence(42L, new UUID(1L, 2L), root), "the same seed grew differently");
@@ -288,7 +266,8 @@ final class TetherGameTests {
         return Math.hypot(cell.x() + 0.5, cell.z() + 0.5);
     }
 
-    private static void budgetTiers(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_budget_tiers", timeoutTicks = 600, skyAccess = true)
+    public static void budgetTiers(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         CloudCondenserBlockEntity condenser = condenser(level, platform.anchor());
@@ -315,7 +294,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void budgetsAdd(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_budgets_add", timeoutTicks = 600, skyAccess = true)
+    public static void budgetsAdd(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = CloudPlatforms.spawn(level, UUID.randomUUID(),
                 new CloudLayout(List.of(new CloudLayout.Cell(0, 0), new CloudLayout.Cell(1, 0))), helper.absoluteVec(CLOUD).x, helper.absoluteVec(CLOUD).y, helper.absoluteVec(CLOUD).z);
@@ -328,7 +308,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void shrinksOnRemoval(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_shrinks_on_removal", timeoutTicks = 600, skyAccess = true)
+    public static void shrinksOnRemoval(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -356,7 +337,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void density(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_density", timeoutTicks = 600, skyAccess = true)
+    public static void density(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -390,7 +372,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void survivesDissolve(GameTestHelper helper) {
+    @GameTestCase(template = "wide_sky", batch = "sli.condenser_survives_dissolve", timeoutTicks = 600, skyAccess = true)
+    public static void survivesDissolve(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         Vec3 spawnAt = helper.absoluteVec(WIDE_CLOUD);
@@ -434,7 +417,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void islandsAreSeeded(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_islands_are_seeded", skyAccess = true)
+    public static void islandsAreSeeded(GameTestHelper helper) {
         UUID owner = new UUID(5L, 6L);
         List<CloudGrowth.Island> islands = CloudGrowth.islands(42L, owner);
         helper.assertValueEqual(islands, CloudGrowth.islands(42L, owner), "the same seed placed islands differently");
@@ -479,7 +463,8 @@ final class TetherGameTests {
         return main.islands().stream().filter(island -> island.islandIndex() == index).findFirst().orElse(null);
     }
 
-    private static void islandsGrowAfterMain(GameTestHelper helper) {
+    @GameTestCase(template = "huge_sky", batch = "sli.condenser_islands_grow_after_main", timeoutTicks = 1200, skyAccess = true)
+    public static void islandsGrowAfterMain(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity main = bigRoot(helper, UUID.randomUUID(), HUGE_CLOUD);
         int mainGrowth = CloudCondensers.sequence(main).size();
@@ -525,7 +510,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void islandsSurviveDissolve(GameTestHelper helper) {
+    @GameTestCase(template = "huge_sky", batch = "sli.condenser_islands_survive_dissolve", timeoutTicks = 1600, skyAccess = true)
+    public static void islandsSurviveDissolve(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         CloudPlatformEntity main = bigRoot(helper, owner, HUGE_CLOUD);
@@ -570,7 +556,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void flightBootsSave(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.tether_flight_boots_save", timeoutTicks = 400, skyAccess = true)
+    public static void flightBootsSave(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -598,7 +585,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void growthSurvivesReload(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_growth_survives_reload", timeoutTicks = 400, skyAccess = true)
+    public static void growthSurvivesReload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
         BlockPos anchor = platform.anchor();
@@ -635,7 +623,8 @@ final class TetherGameTests {
                 .thenSucceed();
     }
 
-    private static void recipes(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.tether_recipes", timeoutTicks = 20)
+    public static void recipes(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
         ItemStack copper = new ItemStack(Items.COPPER_INGOT);

@@ -1,5 +1,7 @@
 package dev.leialoha.mods.sli.gametest;
 
+import dev.silentsean.mod.testkit.GameTestCase;
+import dev.silentsean.mod.testkit.GameTests;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
@@ -35,7 +37,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -46,7 +47,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -62,123 +62,34 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.fml.common.EventBusSubscriber;
 
-@Mod(SkyLinealIndustry.MOD_ID)
+@GameTests(SkyLinealIndustry.MOD_ID)
+@EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID)
 public final class SliGameTests {
     private static final UUID OWNER_A = UUID.fromString("5f1c3a2e-8b7d-4e21-9c4f-0a1b2c3d4e5f");
     private static final UUID OWNER_B = UUID.fromString("a9e8d7c6-b5a4-4321-8fed-cba987654321");
-    private static final Vec3 PLATFORM_ORIGIN = new Vec3(2.0, 1.5, 2.0);
-    private static final Vec3 ABOVE_CENTER_CELL = new Vec3(3.0, 3.5, 3.0);
-    private static final Vec3 BELOW_CENTER_CELL = new Vec3(3.0, 0.0, 3.0);
+    private static final Vec3 PLATFORM_ORIGIN = new Vec3(2.0, 2.5, 2.0);
+    private static final Vec3 ABOVE_CENTER_CELL = new Vec3(3.0, 4.5, 3.0);
+    private static final Vec3 BELOW_CENTER_CELL = new Vec3(3.0, 1.0, 3.0);
     private static final int TEST_SKY_HEIGHT = -64;
-    private static final Vec3 ROCKET_LAUNCH = new Vec3(2.5, 9.0, 2.5);
+    private static final Vec3 ROCKET_LAUNCH = new Vec3(2.5, 10.0, 2.5);
     private static final int TEST_COLUMN_LOAD = 16;
-    private static final Vec3 ISLAND_ORIGIN = new Vec3(1.0, 0.75, 1.0);
+    private static final Vec3 ISLAND_ORIGIN = new Vec3(1.0, 1.75, 1.0);
 
-    private static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
-            DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, SkyLinealIndustry.MOD_ID);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> MOD_LOADS =
-            TEST_FUNCTIONS.register("mod_loads", () -> SliGameTests::modLoads);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> LAYOUT_DETERMINISTIC =
-            TEST_FUNCTIONS.register("cloud_layout_deterministic", () -> SliGameTests::layoutDeterministic);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_HOLDS_ITEM =
-            TEST_FUNCTIONS.register("cloud_platform_holds_item", () -> SliGameTests::platformHoldsItem);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_HOLDS_MOB =
-            TEST_FUNCTIONS.register("cloud_platform_holds_mob", () -> SliGameTests::platformHoldsMob);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_IGNORES_PROJECTILES =
-            TEST_FUNCTIONS.register("cloud_platform_ignores_projectiles", () -> SliGameTests::platformIgnoresProjectiles);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_DISSOLVES =
-            TEST_FUNCTIONS.register("cloud_platform_dissolves", () -> SliGameTests::platformDissolves);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_ONE_WAY_ITEM =
-            TEST_FUNCTIONS.register("cloud_platform_one_way_item", () -> SliGameTests::platformOneWayItem);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLATFORM_ONE_WAY_MOB =
-            TEST_FUNCTIONS.register("cloud_platform_one_way_mob", () -> SliGameTests::platformOneWayMob);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BUILDING_TOP =
-            TEST_FUNCTIONS.register("cloud_building_top", () -> SliGameTests::buildingTop);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BUILDING_SIDE =
-            TEST_FUNCTIONS.register("cloud_building_side", () -> SliGameTests::buildingSide);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> SUPPORT_MARKS_PLAYER =
-            TEST_FUNCTIONS.register("cloud_support_marks_player", () -> SliGameTests::supportMarksPlayer);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_ROUND_TRIP =
-            TEST_FUNCTIONS.register("island_round_trip", () -> SliGameTests::islandRoundTrip);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_REFUSED_WHEN_OBSTRUCTED =
-            TEST_FUNCTIONS.register("island_refused_when_obstructed", () -> SliGameTests::islandRefusedWhenObstructed);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_FILE_ROUND_TRIP =
-            TEST_FUNCTIONS.register("island_file_round_trip", () -> SliGameTests::islandFileRoundTrip);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_REFUSED_ON_GROUND =
-            TEST_FUNCTIONS.register("island_refused_on_ground", () -> SliGameTests::islandRefusedOnGround);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_BUILD_ORDER =
-            TEST_FUNCTIONS.register("island_build_order", () -> SliGameTests::islandBuildOrder);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_BUILD_CONFLICT_DROPS =
-            TEST_FUNCTIONS.register("island_build_conflict_drops", () -> SliGameTests::islandBuildConflictDrops);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ISLAND_FINISHES_ON_STOP =
-            TEST_FUNCTIONS.register("island_finishes_on_stop", () -> SliGameTests::islandFinishesOnStop);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_VALUES =
-            TEST_FUNCTIONS.register("cloud_weight_values", () -> SliGameTests::weightValues);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_HEAVY_SINKS =
-            TEST_FUNCTIONS.register("cloud_weight_heavy_sinks", () -> SliGameTests::weightHeavySinks);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_LIGHT_STAYS =
-            TEST_FUNCTIONS.register("cloud_weight_light_stays", () -> SliGameTests::weightLightStays);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_HANGING_FALLS =
-            TEST_FUNCTIONS.register("cloud_weight_hanging_falls", () -> SliGameTests::weightHangingFalls);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_SCAFFOLDING =
-            TEST_FUNCTIONS.register("cloud_weight_scaffolding", () -> SliGameTests::weightScaffolding);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_COLUMN_OVERLOAD =
-            TEST_FUNCTIONS.register("cloud_weight_column_overload", () -> SliGameTests::weightColumnOverload);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_CATCHES_CLOUD =
-            TEST_FUNCTIONS.register("bottle_rocket_catches_cloud", () -> SliGameTests::rocketCatchesCloud);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_FALLS_SHORT =
-            TEST_FUNCTIONS.register("bottle_rocket_falls_short", () -> SliGameTests::rocketFallsShort);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_CLIMBS_ABOVE_SKY =
-            TEST_FUNCTIONS.register("bottle_rocket_climbs_above_sky", () -> SliGameTests::rocketAboveSkyHeight);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_AT_THE_LIMIT =
-            TEST_FUNCTIONS.register("bottle_rocket_at_the_limit", () -> SliGameTests::rocketAtTheLimit);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_FORMS =
-            TEST_FUNCTIONS.register("creation_forms_and_lands", () -> SliGameTests::creationFormsAndLands);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_BLOCKED =
-            TEST_FUNCTIONS.register("creation_blocked_falls_back", () -> SliGameTests::creationBlockedFallsBack);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_MISS =
-            TEST_FUNCTIONS.register("creation_miss_dissolves", () -> SliGameTests::creationMissDissolves);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CREATION_ISLAND =
-            TEST_FUNCTIONS.register("creation_rebuilds_stored_island", () -> SliGameTests::creationRebuildsStoredIsland);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TRAVEL_LANDS =
-            TEST_FUNCTIONS.register("travel_lands_on_own_cloud", () -> SliGameTests::travelLandsOnOwnCloud);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TRAVEL_MISS =
-            TEST_FUNCTIONS.register("travel_miss_boots_save", () -> SliGameTests::travelMissBootsSave);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_CHARGE =
-            TEST_FUNCTIONS.register("boots_charge_launches", () -> SliGameTests::bootsChargeLaunches);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_GROUND =
-            TEST_FUNCTIONS.register("boots_ignore_ground_falls", () -> SliGameTests::bootsIgnoreGroundFalls);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_REFUSE =
-            TEST_FUNCTIONS.register("boots_refuse_cloud_or_cover", () -> SliGameTests::bootsRefuseCloudOrCover);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BOOTS_RECIPE =
-            TEST_FUNCTIONS.register("boots_recipe", () -> SliGameTests::bootsRecipe);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_RECIPE =
-            TEST_FUNCTIONS.register("bottle_rocket_recipe", () -> SliGameTests::rocketRecipe);
-
-    public SliGameTests(IEventBus modBus) {
-        TEST_FUNCTIONS.register(modBus);
-        TetherGameTests.register(modBus);
-        NeoForge.EVENT_BUS.addListener(SliGameTests::onServerStarted);
+    private SliGameTests() {
     }
 
-    private static void modLoads(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 20)
+    public static void modLoads(GameTestHelper helper) {
         helper.assertTrue(ModList.get().isLoaded(SkyLinealIndustry.MOD_ID), "sli is not loaded");
         helper.succeed();
     }
 
-    private static void layoutDeterministic(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 20)
+    public static void layoutDeterministic(GameTestHelper helper) {
         long seed = helper.getLevel().getSeed();
         CloudLayout first = CloudLayout.generate(seed, OWNER_A);
         CloudLayout second = CloudLayout.generate(seed, OWNER_A);
@@ -192,19 +103,22 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void platformHoldsItem(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformHoldsItem(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         ItemEntity item = helper.spawnItem(Items.DIAMOND, ABOVE_CENTER_CELL);
         helper.succeedWhen(() -> assertResting(helper, item, platform));
     }
 
-    private static void platformHoldsMob(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformHoldsMob(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, ABOVE_CENTER_CELL);
         helper.succeedWhen(() -> assertResting(helper, pig, platform));
     }
 
-    private static void platformIgnoresProjectiles(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformIgnoresProjectiles(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         Arrow arrow = helper.spawn(EntityTypes.ARROW, ABOVE_CENTER_CELL);
         arrow.setDeltaMovement(0.0, -1.0, 0.0);
@@ -213,7 +127,8 @@ public final class SliGameTests {
                 "arrow at y=" + arrow.getY() + " did not pass through the platform at y=" + platform.getY()));
     }
 
-    private static void platformDissolves(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformDissolves(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         platform.discard();
         ItemEntity item = helper.spawnItem(Items.DIAMOND, ABOVE_CENTER_CELL);
@@ -222,21 +137,24 @@ public final class SliGameTests {
                 "item at y=" + item.getY() + " is still held by a dissolved platform"));
     }
 
-    private static void platformOneWayItem(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformOneWayItem(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         ItemEntity item = helper.spawnItem(Items.DIAMOND, BELOW_CENTER_CELL);
         item.setDeltaMovement(0.0, 0.5, 0.0);
         helper.succeedWhen(() -> assertResting(helper, item, platform));
     }
 
-    private static void platformOneWayMob(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void platformOneWayMob(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, BELOW_CENTER_CELL);
         pig.setDeltaMovement(0.0, 0.75, 0.0);
         helper.succeedWhen(() -> assertResting(helper, pig, platform));
     }
 
-    private static void buildingTop(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void buildingTop(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         CloudCellPart part = part(helper, platform, new CloudLayout.Cell(0, 0));
         ServerPlayer player = builder(helper);
@@ -247,7 +165,8 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void buildingSide(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void buildingSide(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         CloudCellPart part = part(helper, platform, new CloudLayout.Cell(0, 0));
         ServerPlayer player = builder(helper);
@@ -260,10 +179,11 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void supportMarksPlayer(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void supportMarksPlayer(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        Vec3 standing = helper.absoluteVec(new Vec3(3.0, 0.0, 3.0));
+        Vec3 standing = helper.absoluteVec(new Vec3(3.0, 1.0, 3.0));
         player.setPos(standing.x, platform.surfaceY(), standing.z);
         player.verticalCollisionBelow = false;
         CloudSupport.markSupported(player);
@@ -275,7 +195,8 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void islandRoundTrip(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    public static void islandRoundTrip(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         CloudPlatformEntity platform = spawnIslandPlatform(helper, owner, ISLAND_ORIGIN);
@@ -321,7 +242,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void islandBuildOrder(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void islandBuildOrder(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         Vec3 origin = helper.absoluteVec(ISLAND_ORIGIN);
@@ -370,7 +292,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void islandBuildConflictDrops(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void islandBuildConflictDrops(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         Vec3 origin = helper.absoluteVec(ISLAND_ORIGIN);
@@ -401,7 +324,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void islandFinishesOnStop(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void islandFinishesOnStop(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         try {
@@ -436,7 +360,8 @@ public final class SliGameTests {
         }
     }
 
-    private static void islandRefusedWhenObstructed(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void islandRefusedWhenObstructed(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         try {
@@ -465,7 +390,8 @@ public final class SliGameTests {
         }
     }
 
-    private static void islandFileRoundTrip(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void islandFileRoundTrip(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         try {
@@ -489,7 +415,8 @@ public final class SliGameTests {
         }
     }
 
-    private static void islandRefusedOnGround(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void islandRefusedOnGround(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         UUID owner = UUID.randomUUID();
         try {
@@ -512,7 +439,8 @@ public final class SliGameTests {
         }
     }
 
-    private static void onServerStarted(ServerStartedEvent event) {
+    @SubscribeEvent
+    static void onServerStarted(ServerStartedEvent event) {
         if (!(event.getServer() instanceof GameTestServer)) {
             return;
         }
@@ -520,7 +448,8 @@ public final class SliGameTests {
         SliServerConfig.COLUMN_LOAD.set(TEST_COLUMN_LOAD);
     }
 
-    private static void weightValues(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightValues(GameTestHelper helper) {
         helper.assertValueEqual(12, CloudWeights.weight(Blocks.IRON_BLOCK.defaultBlockState()), "iron block weight (data map)");
         helper.assertValueEqual(12, CloudWeights.weight(Blocks.GOLD_BLOCK.defaultBlockState()), "gold block weight (data map)");
         helper.assertValueEqual(6, CloudWeights.weight(Blocks.ENDER_CHEST.defaultBlockState()), "ender chest weight (data map)");
@@ -531,7 +460,8 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void weightHeavySinks(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightHeavySinks(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos anchor = spawnIslandPlatform(helper, UUID.randomUUID(), ISLAND_ORIGIN).anchor();
         level.setBlockAndUpdate(anchor, Blocks.IRON_BLOCK.defaultBlockState());
@@ -541,7 +471,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void weightLightStays(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightLightStays(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos anchor = spawnIslandPlatform(helper, UUID.randomUUID(), ISLAND_ORIGIN).anchor();
         level.setBlockAndUpdate(anchor, Blocks.STONE.defaultBlockState());
@@ -556,7 +487,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void weightHangingFalls(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightHangingFalls(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos anchor = spawnIslandPlatform(helper, UUID.randomUUID(), ISLAND_ORIGIN).anchor();
         BlockPos hanging = anchor.east(2);
@@ -567,7 +499,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void weightScaffolding(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightScaffolding(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos anchor = spawnIslandPlatform(helper, UUID.randomUUID(), ISLAND_ORIGIN).anchor();
         BlockPos onCloud = anchor.east();
@@ -583,7 +516,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void weightColumnOverload(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void weightColumnOverload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos anchor = spawnIslandPlatform(helper, UUID.randomUUID(), ISLAND_ORIGIN).anchor();
         for (int i = 0; i < 3; i++) {
@@ -598,7 +532,7 @@ public final class SliGameTests {
         });
     }
 
-    private static final Vec3 CREATION_START = new Vec3(2.5, 12.0, 2.5);
+    private static final Vec3 CREATION_START = new Vec3(2.5, 13.0, 2.5);
 
     private static ServerPlayer bottleUser(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -621,7 +555,8 @@ public final class SliGameTests {
         return CloudPlatforms.all(helper.getLevel()).stream().anyMatch(platform -> platform.owner().filter(player.getUUID()::equals).isPresent());
     }
 
-    private static void creationFormsAndLands(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void creationFormsAndLands(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
         helper.assertTrue(player.getMainHandItem().isEmpty(), "the bottle was not taken");
@@ -652,7 +587,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void creationBlockedFallsBack(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 500)
+    public static void creationBlockedFallsBack(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
         int feet = (int) Math.floor(player.getY());
@@ -676,7 +612,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void creationMissDissolves(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void creationMissDissolves(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
         CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
@@ -697,7 +634,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void creationRebuildsStoredIsland(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void creationRebuildsStoredIsland(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
         UUID owner = player.getUUID();
@@ -722,7 +660,7 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static final Vec3 OWN_CLOUD = new Vec3(1.0, 8.75, 1.0);
+    private static final Vec3 OWN_CLOUD = new Vec3(1.0, 9.75, 1.0);
 
     private static CloudPlatformEntity ownCloud(GameTestHelper helper, ServerPlayer player) {
         Vec3 at = helper.absoluteVec(OWN_CLOUD);
@@ -739,7 +677,8 @@ public final class SliGameTests {
         return boots;
     }
 
-    private static void travelLandsOnOwnCloud(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.travel_lands_on_own_cloud", timeoutTicks = 200)
+    public static void travelLandsOnOwnCloud(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         CloudPlatformEntity cloud = ownCloud(helper, player);
         helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
@@ -779,7 +718,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void travelMissBootsSave(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.travel_miss_boots_save", timeoutTicks = 200)
+    public static void travelMissBootsSave(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
         CloudPlatformEntity cloud = ownCloud(helper, player);
@@ -805,7 +745,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void bootsChargeLaunches(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    public static void bootsChargeLaunches(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         ItemStack boots = wearBoots(player);
         player.setOnGround(true);
@@ -839,10 +780,11 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void bootsIgnoreGroundFalls(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 40)
+    public static void bootsIgnoreGroundFalls(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         ItemStack boots = wearBoots(player);
-        Vec3 ground = helper.absoluteVec(new Vec3(2.5, 1.0, 2.5));
+        Vec3 ground = helper.absoluteVec(new Vec3(2.5, 2.0, 2.5));
         player.setPos(ground.x, ground.y, ground.z);
         player.setOnGround(true);
         helper.startSequence()
@@ -855,14 +797,15 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void bootsRefuseCloudOrCover(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    public static void bootsRefuseCloudOrCover(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
         wearBoots(player);
         CloudPlatformEntity cloud = ownCloud(helper, player);
         player.setPos(player.getX(), cloud.surfaceY(), player.getZ());
         player.setOnGround(true);
-        Vec3 covered = helper.absoluteVec(new Vec3(2.5, 1.0, 2.5));
+        Vec3 covered = helper.absoluteVec(new Vec3(2.5, 2.0, 2.5));
         BlockPos roof = BlockPos.containing(covered).above(3);
         helper.assertFalse(CloudBoots.canLaunchFrom(player), "the boots would launch from on top of a cloud");
         CloudBoots.chargeStart(player);
@@ -889,7 +832,8 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    private static void bootsRecipe(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 20)
+    public static void bootsRecipe(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
         CraftingInput input = CraftingInput.of(2, 2, List.of(new ItemStack(Items.LEATHER_BOOTS), bottle.copy(), bottle.copy(), ItemStack.EMPTY));
@@ -901,19 +845,23 @@ public final class SliGameTests {
         helper.succeed();
     }
 
-    private static void rocketCatchesCloud(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    public static void rocketCatchesCloud(GameTestHelper helper) {
         assertRocketDrops(helper, 20, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
     }
 
-    private static void rocketAtTheLimit(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    public static void rocketAtTheLimit(GameTestHelper helper) {
         assertRocketDrops(helper, BottleRocketEntity.MAX_CLIMB, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
     }
 
-    private static void rocketAboveSkyHeight(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 400)
+    public static void rocketAboveSkyHeight(GameTestHelper helper) {
         assertRocketDrops(helper, -20, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
     }
 
-    private static void rocketFallsShort(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    public static void rocketFallsShort(GameTestHelper helper) {
         assertRocketDrops(helper, BottleRocketEntity.MAX_CLIMB + 1, Items.GLASS_BOTTLE, SliItems.CLOUD_IN_A_BOTTLE.get());
     }
 
@@ -938,7 +886,8 @@ public final class SliGameTests {
         });
     }
 
-    private static void rocketRecipe(GameTestHelper helper) {
+    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 20)
+    public static void rocketRecipe(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         helper.assertTrue(craftsBottleRocket(level, 3, 3), "flight 3 rockets did not craft a Bottle Rocket");
         helper.assertFalse(craftsBottleRocket(level, 2, 2), "flight 2 rockets crafted a Bottle Rocket");
