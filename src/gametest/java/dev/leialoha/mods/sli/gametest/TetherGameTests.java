@@ -1,6 +1,8 @@
 package dev.leialoha.mods.sli.gametest;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.boots.CloudBoots;
+import net.minecraft.world.entity.EquipmentSlot;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.condenser.CloudCondenserBlockEntity;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
@@ -58,6 +60,7 @@ final class TetherGameTests {
         TEST_FUNCTIONS.register("tether_range_upgrades", () -> TetherGameTests::rangeUpgrades);
         TEST_FUNCTIONS.register("tether_unconnected_falls", () -> TetherGameTests::unconnectedFalls);
         TEST_FUNCTIONS.register("tether_recipes", () -> TetherGameTests::recipes);
+        TEST_FUNCTIONS.register("tether_flight_boots_save", () -> TetherGameTests::flightBootsSave);
         TEST_FUNCTIONS.register("condenser_grows_gradually", () -> TetherGameTests::growsGradually);
         TEST_FUNCTIONS.register("condenser_growth_is_seeded", () -> TetherGameTests::growthIsSeeded);
         TEST_FUNCTIONS.register("condenser_budget_tiers", () -> TetherGameTests::budgetTiers);
@@ -554,6 +557,34 @@ final class TetherGameTests {
                     helper.assertTrue(one != null, "the first island did not come back");
                     helper.assertValueEqual(stone[0], one.anchor(), "the island came back somewhere else");
                     helper.assertTrue(level.getBlockState(stone[0]).is(Blocks.STONE), "stone on the island did not come back");
+                })
+                .thenSucceed();
+    }
+
+    private static void flightBootsSave(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
+        BlockPos anchor = platform.anchor();
+        tether(level, anchor);
+        ServerPlayer player = survivor(helper, anchor);
+        ItemStack boots = new ItemStack(SliItems.CLOUD_BOOTS.get());
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(SkyTethers.flying(player) && player.mayFly(), "no creative flight near a running tether"))
+                .thenExecute(() -> {
+                    player.setOnGround(false);
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    player.setPos(anchor.getX() + 0.5, anchor.getY() + 6.0, anchor.getZ() + 0.5);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> player.setPos(flightEdge(platform) + 2.5, anchor.getY() + 1.0, anchor.getZ() + 0.5))
+                .thenWaitUntil(() -> helper.assertFalse(SkyTethers.flying(player) || player.getAbilities().flying, "tether flight outlasted the flight area"))
+                .thenExecute(() -> {
+                    float health = player.getHealth();
+                    helper.assertFalse(player.causeFallDamage(40.0, 1.0F, level.damageSources().fall()), "the boots did not save a fall out of tether flight");
+                    helper.assertTrue(player.getHealth() == health, "the saved fall took health");
+                    helper.assertValueEqual(boots.getDamageValue(), CloudBoots.saveCost(boots), "boots durability after the save");
                 })
                 .thenSucceed();
     }

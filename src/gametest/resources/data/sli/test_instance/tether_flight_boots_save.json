@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:tether_flight_boots_save",
+  "environment": "sli:tether_flight_boots_save",
+  "structure": "sli:open_sky",
+  "max_ticks": 400,
+  "sky_access": true
+}

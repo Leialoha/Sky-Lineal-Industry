@@ -94,7 +94,8 @@ public final class CloudBoots {
         for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
             boolean onCloud = CloudSupport.isSupported(player);
             if (onCloud || player.onGround() || player.isInWater() || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()) {
-                boolean fromACloud = onCloud || player.onGround() && CloudCreation.onACloud(player);
+                boolean fromACloud = onCloud || player.getAbilities().flying && SkyTethers.flying(player)
+                        || player.onGround() && CloudCreation.onACloud(player);
                 if (fromACloud || player.fallDistance <= player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)) {
                     FROM_A_CLOUD.put(player.getUUID(), fromACloud);
                 }
