@@ -5,5 +5,10 @@
   "commands.sli.platform.dissolve.none": "No cloud platform within %s blocks",
   "commands.sli.platform.list": "%s cloud platform(s) loaded in this level:",
   "commands.sli.platform.list.entry": "- %s at %s",
-  "commands.sli.platform.list.unowned": "unowned"
+  "commands.sli.platform.list.unowned": "unowned",
+  "sli.configuration.title": "Sky-Lineal Industry",
+  "sli.configuration.section.sli.client.toml": "Client",
+  "sli.configuration.section.sli.client.toml.title": "Sky-Lineal Industry Client",
+  "sli.configuration.cloudMotion": "Wind moves cloud platforms",
+  "sli.configuration.cloudDust": "Walking on cloud platforms kicks up cloud particles"
 }

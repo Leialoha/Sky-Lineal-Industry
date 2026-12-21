@@ -40,6 +40,7 @@ neoForge {
     version = project.neo_version
 
     addModdingDependenciesTo(sourceSets.gametest)
+    addModdingDependenciesTo(sourceSets.test)
 
     runs {
         client {
@@ -93,10 +94,41 @@ repositories {
     }
 }
 
+var lwjglNatives = {
+    def os = System.getProperty('os.name').toLowerCase()
+    def arm = System.getProperty('os.arch').contains('aarch64')
+    if (os.contains('win')) return arm ? 'natives-windows-arm64' : 'natives-windows'
+    if (os.contains('mac')) return arm ? 'natives-macos-arm64' : 'natives-macos'
+    return arm ? 'natives-linux-arm64' : 'natives-linux'
+}()
+
 dependencies {
     compileOnly "maven.modrinth:iris:${iris_version}"
     localRuntime "maven.modrinth:iris:${iris_version}"
     localRuntime "maven.modrinth:sodium:${sodium_version}"
+
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation "org.lwjgl:lwjgl:${lwjgl_version}"
+    testImplementation "org.lwjgl:lwjgl-shaderc:${lwjgl_version}"
+    testRuntimeOnly "org.lwjgl:lwjgl:${lwjgl_version}:${lwjglNatives}"
+    testRuntimeOnly "org.lwjgl:lwjgl-shaderc:${lwjgl_version}:${lwjglNatives}"
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    dependsOn 'createMinecraftArtifacts'
+    def minecraftJar = layout.buildDirectory.file("moddev/artifacts/minecraft-patched-${neo_version}.jar")
+    inputs.file(minecraftJar)
+    inputs.dir('src/main/resources/assets/sli/shaders')
+    systemProperty 'sli.minecraftJar', minecraftJar.get().asFile.absolutePath
+    systemProperty 'sli.shaderRoot', file('src/main/resources/assets').absolutePath
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

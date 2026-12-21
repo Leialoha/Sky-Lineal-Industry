@@ -99,6 +99,15 @@ public record CloudLayout(List<Cell> cells) {
         return (cell.z() + 0.5) * CELL_SIZE;
     }
 
+    public float windAngle() {
+        long hash = 0x632BE59BD9B4E019L;
+        for (Cell cell : this.cells) {
+            hash = (hash ^ (cell.x() * 0x9E3779B1L + cell.z())) * 0xBF58476D1CE4E5B9L;
+        }
+        hash ^= hash >>> 31;
+        return (float) ((hash >>> 11) * 0x1.0p-53 * Mth.TWO_PI);
+    }
+
     public double radius() {
         int extent = 0;
         for (Cell cell : this.cells) {
