@@ -16,6 +16,13 @@ Build, live and travel in the sky: sky islands, cloud platforms and the machines
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    modId="iris"
+    type="optional"
+    versionRange="[1.12,)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
     modId="minecraft"
     type="required"
     versionRange="${minecraft_version_range}"
