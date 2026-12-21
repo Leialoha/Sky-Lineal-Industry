@@ -43,6 +43,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private static final int ORPHAN_CHECK_TICKS = 100;
     private static final int FADE_TICKS = 1200;
     private static final int FADE_CHECK_TICKS = 20;
+    private static final int LOAD_GRACE_TICKS = 40;
     private static final EntityDataAccessor<Long> FORMED_AT =
             SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> FADING =
@@ -65,6 +66,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private @Nullable BlockPos parentAnchor;
     private int fadeTicks = -1;
     private Set<CloudLayout.Cell> fadeCells = Set.of();
+    private int loadGrace;
 
     public CloudPlatformEntity(EntityType<? extends CloudPlatformEntity> type, Level level) {
         super(type, level);
@@ -242,8 +244,12 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.claimsDirty = true;
     }
 
+    public boolean loading() {
+        return this.loadGrace > 0;
+    }
+
     private boolean settled(ServerLevel level) {
-        if (this.owner != null && IslandJobs.busy(this.owner)) {
+        if (this.loading() || this.owner != null && IslandJobs.busy(this.owner)) {
             return false;
         }
         AABB bounds = this.layoutBounds();
@@ -295,7 +301,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         } else {
             next = CloudCondensers.claims(this, this.grown, this.familyDensity);
         }
-        if (!this.isIsland()) {
+        if (!this.isIsland() && !this.loading()) {
             this.syncIslands();
         }
         if (next.equals(this.entityData.get(CLAIMS))) {
@@ -363,13 +369,16 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     public void tick() {
         super.tick();
         if (this.level() instanceof ServerLevel level) {
+            if (this.loadGrace > 0 && --this.loadGrace == 0) {
+                this.claimsDirty = true;
+            }
             if (this.fadeTicks >= 0) {
                 if (this.fadeTicks-- == 0 || this.tickCount % FADE_CHECK_TICKS == 0 && this.fadeSettled(level)) {
                     this.discard();
                 }
                 return;
             }
-            if (this.isIsland() && this.tickCount % ORPHAN_CHECK_TICKS == 0 && this.parentAnchor != null
+            if (this.isIsland() && !this.loading() && this.tickCount % ORPHAN_CHECK_TICKS == 0 && this.parentAnchor != null
                     && level.areEntitiesLoaded(ChunkPos.pack(this.parentAnchor)) && this.mainCloud(level) == null) {
                 this.vanish();
                 return;
@@ -482,6 +491,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.parent = input.read("parent", UUIDUtil.CODEC).orElse(null);
         this.islandIndex = input.getIntOr("island", -1);
         this.parentAnchor = input.read("parent_anchor", BlockPos.CODEC).orElse(null);
+        this.loadGrace = LOAD_GRACE_TICKS;
         this.claimsDirty = true;
         this.applyClaims(this.entityData.get(CLAIMS));
     }

@@ -2,7 +2,15 @@ package dev.leialoha.mods.sli.gametest;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.registry.SliEntities;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.condenser.CloudCondenserBlockEntity;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
@@ -61,6 +69,7 @@ final class TetherGameTests {
         TEST_FUNCTIONS.register("tether_unconnected_falls", () -> TetherGameTests::unconnectedFalls);
         TEST_FUNCTIONS.register("tether_recipes", () -> TetherGameTests::recipes);
         TEST_FUNCTIONS.register("tether_flight_boots_save", () -> TetherGameTests::flightBootsSave);
+        TEST_FUNCTIONS.register("condenser_growth_survives_reload", () -> TetherGameTests::growthSurvivesReload);
         TEST_FUNCTIONS.register("condenser_grows_gradually", () -> TetherGameTests::growsGradually);
         TEST_FUNCTIONS.register("condenser_growth_is_seeded", () -> TetherGameTests::growthIsSeeded);
         TEST_FUNCTIONS.register("condenser_budget_tiers", () -> TetherGameTests::budgetTiers);
@@ -585,6 +594,43 @@ final class TetherGameTests {
                     helper.assertFalse(player.causeFallDamage(40.0, 1.0F, level.damageSources().fall()), "the boots did not save a fall out of tether flight");
                     helper.assertTrue(player.getHealth() == health, "the saved fall took health");
                     helper.assertValueEqual(boots.getDamageValue(), CloudBoots.saveCost(boots), "boots durability after the save");
+                })
+                .thenSucceed();
+    }
+
+    private static void growthSurvivesReload(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CloudPlatformEntity platform = cloud(helper, UUID.randomUUID());
+        BlockPos anchor = platform.anchor();
+        condenser(level, anchor);
+        CloudPlatformEntity[] loaded = new CloudPlatformEntity[1];
+        int[] grown = new int[1];
+        int[] cells = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(running(level, anchor), "the condenser never started"))
+                .thenExecute(() -> platform.restoreGrowth(ALL))
+                .thenWaitUntil(() -> helper.assertValueEqual(CLOUD_ONLY + capped(platform, TIER), cells(platform), "cells before the reload"))
+                .thenExecute(() -> {
+                    grown[0] = platform.grown();
+                    cells[0] = cells(platform);
+                    TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+                    platform.saveWithoutId(output);
+                    platform.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    CloudCondensers.REGISTRY.remove(level, anchor);
+                    ValueInput input = TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), output.buildResult());
+                    loaded[0] = (CloudPlatformEntity) EntityType.create(SliEntities.CLOUD_PLATFORM.get(), input, level, EntitySpawnReason.LOAD).orElseThrow();
+                    level.addFreshEntity(loaded[0]);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    helper.assertValueEqual(loaded[0].grown(), grown[0], "growth before the condenser loaded");
+                    CloudCondensers.REGISTRY.add(level, anchor);
+                })
+                .thenIdle(CloudCondensers.GROWTH_TICKS + 20)
+                .thenExecute(() -> {
+                    helper.assertValueEqual(loaded[0].grown(), grown[0], "growth after the reload");
+                    helper.assertValueEqual(cells(loaded[0]), cells[0], "cells after the reload");
+                    loaded[0].discard();
                 })
                 .thenSucceed();
     }
