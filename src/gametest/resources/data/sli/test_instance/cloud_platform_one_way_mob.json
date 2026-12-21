@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:cloud_platform_one_way_mob",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 100
+}

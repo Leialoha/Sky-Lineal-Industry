@@ -32,7 +32,7 @@ public final class CloudPlatforms {
 
     public static CloudPlatformEntity spawn(ServerLevel level, UUID owner, CloudLayout layout, double x, double y, double z) {
         CloudPlatformEntity platform = new CloudPlatformEntity(SliEntities.CLOUD_PLATFORM.get(), level);
-        platform.setPos(x, y, z);
+        platform.setPos(Math.round(x), Math.round(y + CloudLayout.THICKNESS) - CloudLayout.THICKNESS, Math.round(z));
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
         return platform;

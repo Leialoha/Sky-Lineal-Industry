@@ -2,17 +2,22 @@ package dev.leialoha.mods.sli.platform;
 
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jspecify.annotations.Nullable;
 
 public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
+    private static final double ONE_WAY_TOLERANCE = 1.0E-3;
     private static final EntityDimensions SIZE = EntityDimensions.fixed(CloudLayout.CELL_SIZE, CloudLayout.THICKNESS);
 
     private boolean active;
@@ -39,12 +44,30 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
 
     @Override
     public boolean canBeCollidedWith(@Nullable Entity other) {
-        return this.active && !(other instanceof Projectile);
+        if (!this.active || other instanceof Projectile) {
+            return false;
+        }
+        return other == null || other.getBoundingBox().minY >= this.getBoundingBox().maxY - ONE_WAY_TOLERANCE;
     }
 
     @Override
     public boolean isPickable() {
+        return this.active;
+    }
+
+    @Override
+    public boolean canBeHitByProjectile() {
         return false;
+    }
+
+    @Override
+    public boolean isAttackable() {
+        return false;
+    }
+
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
+        return this.active ? CloudBuilding.place(this, player, hand, location) : InteractionResult.PASS;
     }
 
     @Override
