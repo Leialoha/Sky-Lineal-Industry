@@ -1,12 +1,22 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.island.IslandCapture;
+import dev.leialoha.mods.sli.island.IslandJobs;
+import dev.leialoha.mods.sli.island.Islands;
+import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.registry.SliEntities;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 public final class CloudPlatforms {
     private CloudPlatforms() {
@@ -18,23 +28,139 @@ public final class CloudPlatforms {
         return platforms;
     }
 
-    public static CloudPlatformEntity create(ServerPlayer player) {
+    public static Outcome create(ServerPlayer player, int skyHeight, Consumer<Outcome> placed) {
         ServerLevel level = player.level();
         UUID owner = player.getUUID();
-        for (CloudPlatformEntity existing : all(level)) {
-            if (existing.owner().filter(owner::equals).isPresent()) {
-                existing.discard();
-            }
+        if (IslandJobs.busy(owner)) {
+            return Outcome.failed(Problem.BUSY, null);
         }
         Vec3 feet = player.position();
-        return spawn(level, owner, CloudLayout.generate(level.getSeed(), owner), feet.x, feet.y - CloudLayout.THICKNESS, feet.z);
+        Runnable placeHere = () -> placed.accept(place(level, owner, CloudLayout.generate(level.getSeed(), owner), feet.x, feet.y - CloudLayout.THICKNESS, feet.z));
+        Optional<CloudPlatformEntity> existing = all(level).stream()
+                .filter(platform -> platform.owner().filter(owner::equals).isPresent())
+                .findFirst();
+        if (existing.isEmpty()) {
+            placeHere.run();
+            return Outcome.succeeded(null, 0);
+        }
+        return dissolve(existing.get(), skyHeight, placeHere);
+    }
+
+    public static Outcome place(ServerLevel level, UUID owner, CloudLayout fallbackLayout, double x, double y, double z) {
+        if (IslandJobs.busy(owner)) {
+            return Outcome.failed(Problem.BUSY, null);
+        }
+        BlockPos anchor = anchorFor(x, y, z);
+        Optional<SavedIsland> saved;
+        try {
+            saved = Islands.load(level, owner);
+        } catch (IOException | RuntimeException exception) {
+            SkyLinealIndustry.LOGGER.error("Could not read the saved island of {}", owner, exception);
+            return Outcome.failed(Problem.UNREADABLE, null);
+        }
+        if (saved.isPresent()) {
+            Optional<BlockPos> obstruction = Islands.firstObstruction(level, saved.get(), anchor);
+            if (obstruction.isPresent()) {
+                return Outcome.failed(Problem.OBSTRUCTED, obstruction.get());
+            }
+        }
+        CloudLayout layout = saved.map(SavedIsland::layout).filter(found -> !found.cells().isEmpty()).orElse(fallbackLayout);
+        CloudPlatformEntity platform = spawn(level, owner, layout, x, y, z);
+        if (saved.isEmpty()) {
+            return Outcome.succeeded(platform, 0);
+        }
+        IslandJobs.startBuild(level, owner, anchor, saved.get());
+        return Outcome.succeeded(platform, saved.get().blocks().size());
+    }
+
+    public static Outcome dissolve(CloudPlatformEntity platform, int skyHeight) {
+        return dissolve(platform, skyHeight, null);
+    }
+
+    public static Outcome dissolve(CloudPlatformEntity platform, int skyHeight, @Nullable Runnable then) {
+        Optional<UUID> owner = platform.owner();
+        if (owner.isEmpty()) {
+            platform.discard();
+            runThen(then);
+            return Outcome.succeeded(platform, 0);
+        }
+        if (IslandJobs.busy(owner.get())) {
+            return Outcome.failed(Problem.BUSY, null);
+        }
+        ServerLevel level = (ServerLevel) platform.level();
+        BlockPos anchor = platform.anchor();
+        IslandCapture.Result capture = IslandCapture.capture(level, platform.layout(), anchor, skyHeight);
+        if (!capture.accepted()) {
+            return Outcome.failed(switch (capture.problem()) {
+                case GROUND -> Problem.GROUND;
+                case TOO_FAR -> Problem.TOO_FAR;
+                case TOO_LARGE -> Problem.TOO_LARGE;
+                case UNLOADED -> Problem.UNLOADED;
+                case NONE -> throw new IllegalStateException("accepted capture reported as refused");
+            }, capture.at());
+        }
+        if (capture.blocks().isEmpty()) {
+            platform.discard();
+            runThen(then);
+            return Outcome.succeeded(platform, 0);
+        }
+        if (Islands.hasSaved(level.getServer(), owner.get())) {
+            return Outcome.failed(Problem.ALREADY_SAVED, null);
+        }
+        SavedIsland island = Islands.snapshot(level, platform.layout(), anchor, capture.blocks());
+        try {
+            Islands.save(level.getServer(), owner.get(), island);
+        } catch (IOException exception) {
+            SkyLinealIndustry.LOGGER.error("Could not save the island of {}", owner.get(), exception);
+            return Outcome.failed(Problem.UNWRITABLE, null);
+        }
+        IslandJobs.startBreak(level, owner.get(), platform, platform.layout(), anchor, capture.blocks(), then);
+        return Outcome.succeeded(platform, capture.blocks().size());
+    }
+
+    private static void runThen(@Nullable Runnable then) {
+        if (then != null) {
+            then.run();
+        }
     }
 
     public static CloudPlatformEntity spawn(ServerLevel level, UUID owner, CloudLayout layout, double x, double y, double z) {
+        BlockPos anchor = anchorFor(x, y, z);
         CloudPlatformEntity platform = new CloudPlatformEntity(SliEntities.CLOUD_PLATFORM.get(), level);
-        platform.setPos(Math.round(x), Math.round(y + CloudLayout.THICKNESS) - CloudLayout.THICKNESS, Math.round(z));
+        platform.setPos(anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
         return platform;
+    }
+
+    public static BlockPos anchorFor(double x, double y, double z) {
+        return new BlockPos((int) Math.round(x), (int) Math.round(y + CloudLayout.THICKNESS), (int) Math.round(z));
+    }
+
+    public enum Problem {
+        NONE,
+        GROUND,
+        TOO_FAR,
+        TOO_LARGE,
+        UNLOADED,
+        ALREADY_SAVED,
+        BUSY,
+        UNWRITABLE,
+        UNREADABLE,
+        OBSTRUCTED
+    }
+
+    public record Outcome(@Nullable CloudPlatformEntity platform, int islandBlocks, Problem problem, @Nullable BlockPos at) {
+        static Outcome succeeded(@Nullable CloudPlatformEntity platform, int islandBlocks) {
+            return new Outcome(platform, islandBlocks, Problem.NONE, null);
+        }
+
+        static Outcome failed(Problem problem, @Nullable BlockPos at) {
+            return new Outcome(null, 0, problem, at);
+        }
+
+        public boolean succeeded() {
+            return this.problem == Problem.NONE;
+        }
     }
 }

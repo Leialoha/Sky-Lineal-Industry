@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.weight.CloudGravity;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -8,6 +9,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.storage.ValueInput;
@@ -45,6 +47,9 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
     @Override
     public boolean canBeCollidedWith(@Nullable Entity other) {
         if (!this.active || other instanceof Projectile) {
+            return false;
+        }
+        if (other instanceof FallingBlockEntity && (other.level().isClientSide() || CloudGravity.isSinking(other))) {
             return false;
         }
         return other == null || other.getBoundingBox().minY >= this.getBoundingBox().maxY - ONE_WAY_TOLERANCE;

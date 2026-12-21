@@ -3,11 +3,13 @@ package dev.leialoha.mods.sli.platform;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -20,6 +22,8 @@ import net.neoforged.neoforge.entity.PartEntity;
 import org.jspecify.annotations.Nullable;
 
 public final class CloudPlatformEntity extends Entity implements IEntityWithComplexSpawn {
+    private static final double ANCHOR_EPSILON = 1.0E-4;
+
     private final CloudCellPart[] parts = new CloudCellPart[CloudLayout.MAX_CELLS];
     private CloudLayout layout = new CloudLayout(List.of());
     private @Nullable UUID owner;
@@ -49,6 +53,13 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
 
     public double surfaceY() {
         return this.getY() + CloudLayout.THICKNESS;
+    }
+
+    public BlockPos anchor() {
+        return new BlockPos(
+                Mth.floor(this.getX() + ANCHOR_EPSILON),
+                Mth.floor(this.surfaceY() + ANCHOR_EPSILON),
+                Mth.floor(this.getZ() + ANCHOR_EPSILON));
     }
 
     private void placeParts() {

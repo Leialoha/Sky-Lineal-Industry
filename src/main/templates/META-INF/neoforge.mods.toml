@@ -8,6 +8,9 @@ description='''
 Build, live and travel in the sky: sky islands, cloud platforms and the machines to run them.
 '''
 
+[[mixins]]
+config="${mod_id}.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

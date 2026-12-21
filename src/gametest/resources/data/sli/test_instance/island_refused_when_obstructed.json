@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:island_refused_when_obstructed",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 100
+}

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:island_round_trip",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 300
+}

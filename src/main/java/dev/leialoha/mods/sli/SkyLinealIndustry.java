@@ -2,9 +2,12 @@ package dev.leialoha.mods.sli;
 
 import com.mojang.logging.LogUtils;
 import dev.leialoha.mods.sli.registry.SliEntities;
+import dev.leialoha.mods.sli.weight.CloudWeights;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import org.slf4j.Logger;
 
 @Mod(SkyLinealIndustry.MOD_ID)
@@ -12,8 +15,10 @@ public final class SkyLinealIndustry {
     public static final String MOD_ID = "sli";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    public SkyLinealIndustry(IEventBus modBus) {
+    public SkyLinealIndustry(IEventBus modBus, ModContainer container) {
         SliEntities.register(modBus);
+        modBus.addListener(CloudWeights::register);
+        container.registerConfig(ModConfig.Type.SYNCED, SliServerConfig.SPEC);
     }
 
     public static Identifier id(String path) {

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:cloud_weight_column_overload",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 100
+}
