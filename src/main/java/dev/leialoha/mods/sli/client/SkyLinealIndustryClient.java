@@ -1,6 +1,7 @@
 package dev.leialoha.mods.sli.client;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.client.render.BottleRocketRenderer;
 import dev.leialoha.mods.sli.client.render.CloudPlatformRenderer;
 import dev.leialoha.mods.sli.client.render.SliRenderPipelines;
 import dev.leialoha.mods.sli.registry.SliEntities;
@@ -26,6 +27,7 @@ public final class SkyLinealIndustryClient {
     @SubscribeEvent
     static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(SliEntities.CLOUD_PLATFORM.get(), CloudPlatformRenderer::new);
+        event.registerEntityRenderer(SliEntities.BOTTLE_ROCKET.get(), BottleRocketRenderer::new);
     }
 
     @SubscribeEvent

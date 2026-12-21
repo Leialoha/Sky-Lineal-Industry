@@ -59,11 +59,8 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
     public void extractRenderState(CloudPlatformEntity entity, State state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
         state.layout = entity.layout();
-        state.motion = SliClientConfig.CLOUD_MOTION.getAsBoolean();
+        fillSky(state, entity.level(), partialTicks);
         Minecraft minecraft = Minecraft.getInstance();
-        Vector4fc tint = minecraft.gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.CLOUD_COLOR, partialTicks);
-        state.brightness = Mth.clamp(Math.max(tint.x(), Math.max(tint.y(), tint.z())), 0.0F, 1.0F);
-        state.storm = Mth.clamp(Math.max(entity.level().getRainLevel(partialTicks) * RAIN_GRAY, entity.level().getThunderLevel(partialTicks)), 0.0F, 1.0F);
         int baseX = Mth.floor(entity.getX() + GRID_EPSILON);
         int baseZ = Mth.floor(entity.getZ() + GRID_EPSILON);
         int surface = Mth.floor(entity.surfaceY() + GRID_EPSILON);
@@ -87,6 +84,18 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
 
     @Override
     public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
+        submitCloud(state, poseStack, collector);
+        super.submit(state, poseStack, collector, camera);
+    }
+
+    static void fillSky(State state, Level level, float partialTicks) {
+        state.motion = SliClientConfig.CLOUD_MOTION.getAsBoolean();
+        Vector4fc tint = Minecraft.getInstance().gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.CLOUD_COLOR, partialTicks);
+        state.brightness = Mth.clamp(Math.max(tint.x(), Math.max(tint.y(), tint.z())), 0.0F, 1.0F);
+        state.storm = Mth.clamp(Math.max(level.getRainLevel(partialTicks) * RAIN_GRAY, level.getThunderLevel(partialTicks)), 0.0F, 1.0F);
+    }
+
+    static void submitCloud(State state, PoseStack poseStack, SubmitNodeCollector collector) {
         if (!state.layout.cells().isEmpty()) {
             if (ShaderPacks.renderingShadowPass()) {
                 collector.submitCustomGeometry(poseStack, SHADOW_TYPE, (pose, buffer) -> drawShadowProxy(state, pose, buffer));
@@ -103,7 +112,6 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
                 }
             }
         }
-        super.submit(state, poseStack, collector, camera);
     }
 
     private static boolean insideBox(CloudVolume.Encoded volume, float x, float y, float z) {

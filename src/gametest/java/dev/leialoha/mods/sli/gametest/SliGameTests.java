@@ -2,6 +2,12 @@ package dev.leialoha.mods.sli.gametest;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
+import dev.leialoha.mods.sli.registry.SliItems;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import dev.leialoha.mods.sli.weight.CloudWeights;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.ScaffoldingBlock;
@@ -33,6 +39,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -60,6 +67,7 @@ public final class SliGameTests {
     private static final Vec3 ABOVE_CENTER_CELL = new Vec3(3.0, 3.5, 3.0);
     private static final Vec3 BELOW_CENTER_CELL = new Vec3(3.0, 0.0, 3.0);
     private static final int TEST_SKY_HEIGHT = -64;
+    private static final Vec3 ROCKET_LAUNCH = new Vec3(2.5, 9.0, 2.5);
     private static final int TEST_COLUMN_LOAD = 16;
     private static final Vec3 ISLAND_ORIGIN = new Vec3(1.0, 0.75, 1.0);
 
@@ -118,6 +126,17 @@ public final class SliGameTests {
             TEST_FUNCTIONS.register("cloud_weight_scaffolding", () -> SliGameTests::weightScaffolding);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> WEIGHT_COLUMN_OVERLOAD =
             TEST_FUNCTIONS.register("cloud_weight_column_overload", () -> SliGameTests::weightColumnOverload);
+
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_CATCHES_CLOUD =
+            TEST_FUNCTIONS.register("bottle_rocket_catches_cloud", () -> SliGameTests::rocketCatchesCloud);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_FALLS_SHORT =
+            TEST_FUNCTIONS.register("bottle_rocket_falls_short", () -> SliGameTests::rocketFallsShort);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_CLIMBS_ABOVE_SKY =
+            TEST_FUNCTIONS.register("bottle_rocket_climbs_above_sky", () -> SliGameTests::rocketAboveSkyHeight);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_AT_THE_LIMIT =
+            TEST_FUNCTIONS.register("bottle_rocket_at_the_limit", () -> SliGameTests::rocketAtTheLimit);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROCKET_RECIPE =
+            TEST_FUNCTIONS.register("bottle_rocket_recipe", () -> SliGameTests::rocketRecipe);
 
     public SliGameTests(IEventBus modBus) {
         TEST_FUNCTIONS.register(modBus);
@@ -464,6 +483,9 @@ public final class SliGameTests {
     }
 
     private static void onServerStarted(ServerStartedEvent event) {
+        if (!(event.getServer() instanceof GameTestServer)) {
+            return;
+        }
         SliServerConfig.SKY_HEIGHT.set(TEST_SKY_HEIGHT);
         SliServerConfig.COLUMN_LOAD.set(TEST_COLUMN_LOAD);
     }
@@ -544,6 +566,66 @@ public final class SliGameTests {
             helper.assertTrue(level.getBlockState(anchor.above(2)).isAir(), "the column did not sink");
             helper.assertTrue(level.getEntitiesOfClass(FallingBlockEntity.class, new AABB(anchor).inflate(4.0)).isEmpty(), "blocks are still falling");
         });
+    }
+
+    private static void rocketCatchesCloud(GameTestHelper helper) {
+        assertRocketDrops(helper, 20, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
+    }
+
+    private static void rocketAtTheLimit(GameTestHelper helper) {
+        assertRocketDrops(helper, BottleRocketEntity.MAX_CLIMB, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
+    }
+
+    private static void rocketAboveSkyHeight(GameTestHelper helper) {
+        assertRocketDrops(helper, -20, SliItems.CLOUD_IN_A_BOTTLE.get(), Items.GLASS_BOTTLE);
+    }
+
+    private static void rocketFallsShort(GameTestHelper helper) {
+        assertRocketDrops(helper, BottleRocketEntity.MAX_CLIMB + 1, Items.GLASS_BOTTLE, SliItems.CLOUD_IN_A_BOTTLE.get());
+    }
+
+    private static void assertRocketDrops(GameTestHelper helper, int skyAboveLaunch, Item expected, Item unexpected) {
+        ServerLevel level = helper.getLevel();
+        Vec3 from = helper.absoluteVec(ROCKET_LAUNCH);
+        int skyHeight = (int) Math.floor(from.y) + skyAboveLaunch;
+        BottleRocketEntity rocket = BottleRocketEntity.launch(level, UUID.randomUUID(), from, skyHeight);
+        double[] peak = {from.y};
+        helper.onEachTick(() -> peak[0] = Math.max(peak[0], rocket.getY()));
+        AABB column = new AABB(from.x - 4.0, from.y - 8.0, from.z - 4.0, from.x + 4.0, from.y + BottleRocketEntity.MAX_CLIMB + 8.0, from.z + 4.0);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(rocket.isRemoved(), "the rocket is still climbing");
+            helper.assertTrue(peak[0] - from.y >= BottleRocketEntity.MAX_CLIMB - 1, "the rocket only climbed " + (peak[0] - from.y) + " blocks");
+            List<ItemEntity> drops = level.getEntitiesOfClass(ItemEntity.class, column);
+            ItemEntity drop = drops.stream().filter(item -> item.getItem().is(expected)).findFirst().orElse(null);
+            helper.assertTrue(drop != null, "no " + expected + " dropped for a launch " + skyAboveLaunch + " below sky height");
+            helper.assertFalse(drops.stream().anyMatch(item -> item.getItem().is(unexpected)), unexpected + " dropped as well");
+            helper.assertTrue(Math.abs(drop.getX() - from.x) < 1.0E-6 && Math.abs(drop.getZ() - from.z) < 1.0E-6,
+                    "the drop left the launch column: " + drop.position() + " vs " + from);
+            helper.assertTrue(drop.getDeltaMovement().horizontalDistanceSqr() == 0.0, "the drop has sideways velocity " + drop.getDeltaMovement());
+        });
+    }
+
+    private static void rocketRecipe(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        helper.assertTrue(craftsBottleRocket(level, 3, 3), "flight 3 rockets did not craft a Bottle Rocket");
+        helper.assertFalse(craftsBottleRocket(level, 2, 2), "flight 2 rockets crafted a Bottle Rocket");
+        helper.assertFalse(craftsBottleRocket(level, 3, 1), "a flight 1 rocket crafted a Bottle Rocket");
+        helper.succeed();
+    }
+
+    private static boolean craftsBottleRocket(ServerLevel level, int firstFlight, int secondFlight) {
+        CraftingInput input = CraftingInput.of(2, 2, List.of(
+                rocket(firstFlight), rocket(secondFlight),
+                new ItemStack(Items.STRING), new ItemStack(Items.GLASS_BOTTLE)));
+        return level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
+                .filter(holder -> holder.id().identifier().equals(SkyLinealIndustry.id("bottle_rocket")))
+                .isPresent();
+    }
+
+    private static ItemStack rocket(int flight) {
+        ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
+        stack.set(DataComponents.FIREWORKS, new Fireworks(flight, List.of()));
+        return stack;
     }
 
     private static CloudPlatformEntity spawnIslandPlatform(GameTestHelper helper, UUID owner, Vec3 relative) {

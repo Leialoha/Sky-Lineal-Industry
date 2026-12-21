@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:bottle_rocket_falls_short",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 300
+}

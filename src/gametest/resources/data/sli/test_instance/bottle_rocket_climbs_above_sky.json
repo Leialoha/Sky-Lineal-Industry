@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:bottle_rocket_climbs_above_sky",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 400
+}

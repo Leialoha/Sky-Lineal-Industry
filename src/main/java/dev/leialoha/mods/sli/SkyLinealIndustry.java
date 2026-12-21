@@ -2,6 +2,7 @@ package dev.leialoha.mods.sli;
 
 import com.mojang.logging.LogUtils;
 import dev.leialoha.mods.sli.registry.SliEntities;
+import dev.leialoha.mods.sli.registry.SliItems;
 import dev.leialoha.mods.sli.weight.CloudWeights;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
@@ -17,6 +18,7 @@ public final class SkyLinealIndustry {
 
     public SkyLinealIndustry(IEventBus modBus, ModContainer container) {
         SliEntities.register(modBus);
+        SliItems.register(modBus);
         modBus.addListener(CloudWeights::register);
         container.registerConfig(ModConfig.Type.SYNCED, SliServerConfig.SPEC);
     }

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "sli:bottle_rocket_catches_cloud",
+  "environment": "minecraft:default",
+  "structure": "sli:empty",
+  "max_ticks": 300
+}
