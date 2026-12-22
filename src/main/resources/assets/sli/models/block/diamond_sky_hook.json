@@ -1,0 +1,7 @@
+{
+  "parent": "sli:block/sky_hook",
+  "textures": {
+    "metal": "minecraft:block/diamond_block",
+    "particle": "minecraft:block/diamond_block"
+  }
+}

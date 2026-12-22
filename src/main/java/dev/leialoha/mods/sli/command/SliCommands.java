@@ -11,6 +11,9 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+//? if >=26.4 {
+/*import net.minecraft.commands.CommandPermissionLevels;
+*///?}
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,7 +36,11 @@ public final class SliCommands {
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal(SkyLinealIndustry.MOD_ID)
+                //? if >=26.4 {
+                /*.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                *///?} else {
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                //?}
                 .then(Commands.literal("platform")
                         .then(Commands.literal("create")
                                 .executes(context -> create(context, context.getSource().getPlayerOrException()))

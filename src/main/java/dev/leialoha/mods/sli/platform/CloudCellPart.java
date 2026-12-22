@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.bottle.CloudBottling;
 import dev.leialoha.mods.sli.weight.CloudGravity;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
@@ -77,13 +78,24 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
+        InteractionResult bottled = CloudBottling.fill(player, hand);
+        if (bottled != InteractionResult.PASS) {
+            return bottled;
+        }
         return this.active ? CloudBuilding.place(this, player, hand, location) : InteractionResult.PASS;
     }
 
+    //? if >=26.4 {
+    /*@Override
+    public Entity getGraphRoot() {
+        return this.getParent().getGraphRoot();
+    }
+    *///?} else {
     @Override
     public boolean is(Entity other) {
         return this == other || this.getParent() == other;
     }
+    //?}
 
     @Override
     protected AABB makeBoundingBox(Vec3 position) {

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": "minecraft:iron_ingot",
+    "B": "sli:cloud_in_a_bottle"
+  },
+  "pattern": [
+    " M ",
+    "M M",
+    " B "
+  ],
+  "result": {
+    "id": "sli:iron_sky_hook"
+  }
+}

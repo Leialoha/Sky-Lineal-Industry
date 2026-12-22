@@ -17,6 +17,7 @@ layout(location = 2) flat out float brightness;
 layout(location = 3) flat out float storm;
 layout(location = 4) flat out float motion;
 layout(location = 5) flat out float formation;
+layout(location = 6) flat out vec3 eye;
 
 const float ORIGIN_SCALE = 16384.0;
 const float ORIGIN_RANGE = 512.0;
@@ -30,5 +31,8 @@ void main() {
     storm = clamp(Normal.y, 0.0, 1.0);
     motion = Color.a > 0.5 ? 1.0 : 0.0;
     formation = clamp(Normal.z, 0.0, 1.0);
-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    mat4 toClip = ProjMat * ModelViewMat;
+    vec4 center = inverse(toClip) * vec4(0.0, 0.0, 1.0, 0.0);
+    eye = abs(center.w) > 1.0e-6 ? center.xyz / center.w : vec3(0.0);
+    gl_Position = toClip * vec4(Position, 1.0);
 }

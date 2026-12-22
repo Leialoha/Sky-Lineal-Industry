@@ -97,6 +97,9 @@ public final class CloudCreation {
     }
 
     public static boolean start(ServerPlayer player, InteractionHand hand) {
+        if (atCloudHeight(player)) {
+            return refuse(player, "at_cloud_height");
+        }
         if (!canLaunch(player)) {
             return false;
         }
@@ -112,6 +115,10 @@ public final class CloudCreation {
         }
         launch(player, false);
         return true;
+    }
+
+    public static boolean atCloudHeight(Entity player) {
+        return player.getY() >= SliServerConfig.skyHeight();
     }
 
     private static boolean canLaunch(ServerPlayer player) {
@@ -473,7 +480,11 @@ public final class CloudCreation {
         endBoost(session, player);
         removeOurEffect(player, MobEffects.SLOW_FALLING);
         if (success) {
+            //? if >=26.4 {
+            /*player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL.placeSound().orElseThrow(), SoundSource.PLAYERS, 1.0F, 0.8F);
+            *///?} else {
             player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 1.0F, 0.8F);
+            //?}
         } else if (session.returnsBottle()) {
             ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
             if (!player.getInventory().add(bottle)) {

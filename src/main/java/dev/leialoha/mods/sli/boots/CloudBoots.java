@@ -2,7 +2,7 @@ package dev.leialoha.mods.sli.boots;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
-import dev.leialoha.mods.sli.tether.SkyTethers;
+import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.platform.CloudSupport;
 import dev.leialoha.mods.sli.registry.SliItems;
 import java.util.HashMap;
@@ -56,7 +56,7 @@ public final class CloudBoots {
     }
 
     public static boolean canLaunchFrom(Player player) {
-        return !SkyTethers.flying(player) && !CloudCreation.onACloud(player) && CloudCreation.openSkyAbove(player);
+        return !SkyHooks.clipped(player) && !CloudCreation.onACloud(player) && CloudCreation.openSkyAbove(player);
     }
 
     public static boolean wearing(Player player) {
@@ -94,7 +94,7 @@ public final class CloudBoots {
         for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
             boolean onCloud = CloudSupport.isSupported(player);
             if (onCloud || player.onGround() || player.isInWater() || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()) {
-                boolean fromACloud = onCloud || player.getAbilities().flying && SkyTethers.flying(player)
+                boolean fromACloud = onCloud || SkyHooks.clipped(player)
                         || player.onGround() && CloudCreation.onACloud(player);
                 if (fromACloud || player.fallDistance <= player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)) {
                     FROM_A_CLOUD.put(player.getUUID(), fromACloud);

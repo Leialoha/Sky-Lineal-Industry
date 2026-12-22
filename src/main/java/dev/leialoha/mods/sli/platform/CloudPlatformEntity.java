@@ -472,7 +472,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
             return 0.0F;
         }
         float age = this.level().getGameTime() - formedAt + partialTicks;
-        return Mth.clamp(1.0F - age / FORMING_TICKS, 0.0F, 1.0F);
+        return Math.clamp(1.0F - age / FORMING_TICKS, 0.0F, 1.0F);
     }
 
     @Override

@@ -18,12 +18,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.RenderPassLayouts;
+*///?}
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.jspecify.annotations.Nullable;
 
 @EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID, value = Dist.CLIENT)
 final class CloudVolumeOverlay {
@@ -57,17 +61,28 @@ final class CloudVolumeOverlay {
         levelFog = RenderSystem.getShaderFog();
     }
 
-    @SubscribeEvent
-    static void onLevelRendered(RenderLevelStageEvent.AfterLevel event) {
+    static @Nullable GpuBufferSlice levelProjection() {
+        return levelProjection;
+    }
+
+    static @Nullable GpuBufferSlice levelFog() {
+        return levelFog;
+    }
+
+    static void drawQueued(Matrix4fc modelView) {
         try {
             if (!QUEUE.isEmpty()) {
-                draw(new Matrix4f(event.getModelViewMatrix()));
+                draw(new Matrix4f(modelView));
             }
         } finally {
             QUEUE.clear();
-            levelProjection = null;
-            levelFog = null;
         }
+    }
+
+    static void endFrame() {
+        QUEUE.clear();
+        levelProjection = null;
+        levelFog = null;
     }
 
     private static void draw(Matrix4f modelView) {
@@ -86,14 +101,20 @@ final class CloudVolumeOverlay {
                 RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
                 GpuBuffer indexBuffer = indices.getBuffer(INDICES_PER_BOX);
                 GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(modelView);
+                //? if >=26.4 {
+                /*try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                        () -> "sli cloud volumes", RenderPassLayouts.COLOR_DEPTH, target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+                *///?} else {
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                         () -> "sli cloud volumes", target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+                //?}
                     for (int i = 0; i < QUEUE.size(); i++) {
                         Draw draw = QUEUE.get(i);
-                        AbstractTexture texture = draw.volume().texture();
-                        pass.setPipeline(RenderSystem.getCompiledPipeline(draw.inside()
-                                ? SliRenderPipelines.CLOUD_VOLUME_INSIDE
-                                : SliRenderPipelines.CLOUD_VOLUME));
+                        //? if >=26.4 {
+                        /*pass.setPipeline(RenderSystem.getCompiledPipeline(SliRenderPipelines.volume(draw.inside()), RenderPassLayouts.COLOR_DEPTH.subpass(0)));
+                        *///?} else {
+                        pass.setPipeline(RenderSystem.getCompiledPipeline(SliRenderPipelines.volume(draw.inside())));
+                        //?}
                         RenderSystem.bindDefaultUniforms(pass);
                         if (levelProjection != null) {
                             pass.setUniform("Projection", levelProjection);
@@ -104,7 +125,7 @@ final class CloudVolumeOverlay {
                         pass.setUniform("DynamicTransforms", transforms);
                         pass.setVertexBuffer(0, vertices.slice());
                         pass.setIndexBuffer(indexBuffer, indices.type());
-                        pass.setUniform("Sampler0", texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                        pass.setUniform("Sampler0", draw.volume().textureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
                         pass.drawIndexed(INDICES_PER_BOX, 1, 0, i * VERTICES_PER_BOX, 0);
                     }
                 }

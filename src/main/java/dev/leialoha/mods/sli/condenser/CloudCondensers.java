@@ -4,11 +4,13 @@ import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.machine.MachineRegistry;
 import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import dev.leialoha.mods.sli.platform.CloudClaims;
+import dev.leialoha.mods.sli.platform.CloudHoles;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -129,6 +131,11 @@ public final class CloudCondensers {
             for (CloudLayout.Cell cell : root.cells()) {
                 claims.put(cell, density);
             }
+        }
+        Set<CloudLayout.Cell> covered = new HashSet<>(root.cells());
+        covered.addAll(claims.keySet());
+        for (CloudLayout.Cell hole : CloudHoles.enclosed(covered)) {
+            claims.put(hole, density);
         }
         return CloudClaims.of(claims);
     }

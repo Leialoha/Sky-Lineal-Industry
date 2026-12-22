@@ -2,7 +2,11 @@ package dev.leialoha.mods.sli.machine;
 
 import dev.leialoha.mods.sli.SliServerConfig;
 import net.minecraft.core.BlockPos;
+//? if >=26.4 {
+/*import net.minecraft.core.HolderGetter;
+*///?} else {
 import net.minecraft.core.HolderLookup;
+//?}
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.core.NonNullList;
@@ -144,7 +148,11 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
     }
 
     @Override
+    //? if >=26.4 {
+    /*public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+    *///?} else {
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    //?}
         return this.saveCustomOnly(registries);
     }
 

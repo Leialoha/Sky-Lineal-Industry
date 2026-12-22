@@ -44,7 +44,11 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
         machine.startOpen(inventory.player);
         int left = slotLeft(this.machineSlots);
         for (int i = 0; i < this.machineSlots; i++) {
+            //? if >=26.4 {
+            /*this.addSlot(new Slot(machine, i, left + i * 18, SLOT_Y, Slot.Section.CONTAINER) {
+            *///?} else {
             this.addSlot(new Slot(machine, i, left + i * 18, SLOT_Y) {
+            //?}
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return this.container.canPlaceItem(this.getContainerSlot(), stack);

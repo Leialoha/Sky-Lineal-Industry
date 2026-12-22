@@ -2,7 +2,6 @@ package dev.leialoha.mods.sli.island;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
-import dev.leialoha.mods.sli.tether.SkyTethers;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.weight.CloudGravity;
 import java.io.IOException;
@@ -185,7 +184,6 @@ public final class IslandJobs {
             for (SavedIsland.Entry entry : this.order) {
                 placed.add(this.anchor.offset(entry.offset()));
             }
-            SkyTethers.settle(this.level, placed);
             CloudCondensers.settle(this.level, placed);
             for (SavedIsland.Entry entry : this.order) {
                 CloudGravity.queue(this.level, this.anchor.offset(entry.offset()));

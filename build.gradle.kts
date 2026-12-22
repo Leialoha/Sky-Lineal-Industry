@@ -36,6 +36,14 @@ configurations.runtimeClasspath { extendsFrom(localRuntime) }
 configurations.named("gametestImplementation") { extendsFrom(configurations.implementation.get()) }
 configurations.named("gametestRuntimeClasspath") { extendsFrom(localRuntime) }
 
+val gametestServer = sourceSets.create("gametestServer") {
+    runtimeClasspath += sourceSets.main.get().output + gametest.output
+}
+configurations.named("gametestServerRuntimeOnly") {
+    extendsFrom(configurations.getByName("gametestImplementation"), configurations.getByName("gametestRuntimeOnly"), localRuntime)
+}
+configurations.named("gametestServerRuntimeClasspath") { exclude(group = "maven.modrinth", module = "curios") }
+
 repositories {
     exclusiveContent {
         forRepository {
@@ -56,6 +64,7 @@ if (sc.current.parsed >= "26.3") {
 neoForge {
     version = neoVersion
     addModdingDependenciesTo(gametest)
+    addModdingDependenciesTo(gametestServer)
     addModdingDependenciesTo(sourceSets.test.get())
 
     runs {
@@ -69,7 +78,18 @@ neoForge {
         }
         register("gameTestServer") {
             type = "gameTestServer"
-            sourceSet = gametest
+            sourceSet = gametestServer
+        }
+        register("gameTestClient") {
+            client()
+            sourceSet = gametestServer
+            gameDirectory = project.file("run/testClient")
+            systemProperty("testkit.client", "true")
+            systemProperty("testkit.client.progress", "true")
+            systemProperty("testkit.client.failureScreenshots", "true")
+            providers.gradleProperty("tests").orNull?.let { systemProperty("testkit.client.tests", it) }
+            systemProperty("testkit.client.report", project.file("build/test-results/gameTestClient/TEST-gameTestClient.xml").absolutePath)
+            programArguments.addAll("--width", "854", "--height", "480")
         }
         register("data") {
             clientData()
@@ -105,7 +125,10 @@ val lwjglNatives = run {
 dependencies {
     implementation("maven.modrinth:iris:${property("iris_version")}")
     localRuntime("maven.modrinth:iris:${property("iris_version")}")
+    implementation("maven.modrinth:curios:${property("curios_version")}")
     localRuntime("maven.modrinth:sodium:${property("sodium_version")}")
+    localRuntime("maven.modrinth:jei:${property("jei_version")}")
+    localRuntime("maven.modrinth:mezzconfig:${property("mezzconfig_version")}")
 
     "gametestImplementation"("dev.silentsean.mod:testkit-$minecraftVersion")
 
@@ -201,4 +224,14 @@ idea {
 
 tasks.named("check") {
     dependsOn(tasks.named("compileGametestJava"))
+}
+
+tasks.matching { it.name == "runGameTestClient" }.configureEach {
+    val dir = file("run/testClient")
+    doFirst {
+        File(dir, "screenshots").deleteRecursively()
+        val config = File(dir, "config/fml.toml")
+        config.parentFile.mkdirs()
+        config.writeText("earlyWindowControl = false\n")
+    }
 }

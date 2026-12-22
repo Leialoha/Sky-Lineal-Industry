@@ -9,7 +9,6 @@ import net.neoforged.neoforge.common.NeoForgeMod;
 
 public final class SkyFlight {
     public static final Identifier LAUNCH = SkyLinealIndustry.id("launch");
-    public static final Identifier TETHER = SkyLinealIndustry.id("tether");
 
     private SkyFlight() {
     }

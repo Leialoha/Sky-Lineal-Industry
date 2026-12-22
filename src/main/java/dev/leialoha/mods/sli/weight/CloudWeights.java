@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
@@ -36,6 +35,6 @@ public final class CloudWeights {
         if (hardness < 0.0F) {
             return MAX_WEIGHT;
         }
-        return Mth.clamp(Math.round(hardness * HARDNESS_FACTOR), MIN_WEIGHT, MAX_WEIGHT);
+        return Math.clamp(Math.round(hardness * HARDNESS_FACTOR), MIN_WEIGHT, MAX_WEIGHT);
     }
 }

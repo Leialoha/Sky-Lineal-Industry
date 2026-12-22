@@ -2,11 +2,12 @@ package dev.leialoha.mods.sli.weight;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.condenser.CloudCondensers;
+import dev.leialoha.mods.sli.hook.SkyHookBlock;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
 import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.platform.CloudGround;
-import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
@@ -151,6 +152,7 @@ public final class CloudGravity {
         return !state.isAir()
                 && !isFixed(state)
                 && !state.is(Blocks.SCAFFOLDING)
+                && !(state.getBlock() instanceof SkyHookBlock)
                 && !state.getCollisionShape(level, pos).isEmpty();
     }
 

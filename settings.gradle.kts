@@ -10,7 +10,7 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-val minecraftVersions = listOf("26.3")
+val minecraftVersions = listOf("26.3", "26.4")
 
 stonecutter {
     create(rootProject) {

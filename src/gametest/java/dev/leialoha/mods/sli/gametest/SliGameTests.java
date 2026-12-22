@@ -2,6 +2,11 @@ package dev.leialoha.mods.sli.gametest;
 
 import dev.silentsean.mod.testkit.GameTestCase;
 import dev.silentsean.mod.testkit.GameTests;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
@@ -441,7 +446,7 @@ public final class SliGameTests {
 
     @SubscribeEvent
     static void onServerStarted(ServerStartedEvent event) {
-        if (!(event.getServer() instanceof GameTestServer)) {
+        if (!(event.getServer() instanceof GameTestServer) && !Boolean.getBoolean("testkit.client")) {
             return;
         }
         SliServerConfig.SKY_HEIGHT.set(TEST_SKY_HEIGHT);
@@ -543,6 +548,72 @@ public final class SliGameTests {
         return player;
     }
 
+    private static boolean launchFromBelow(ServerPlayer player) {
+        SliServerConfig.SKY_HEIGHT.set(Mth.floor(player.getY()) + 1);
+        try {
+            return CloudCreation.start(player, InteractionHand.MAIN_HAND);
+        } finally {
+            SliServerConfig.SKY_HEIGHT.set(TEST_SKY_HEIGHT);
+        }
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void bottleRefusedAtCloudHeight(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        helper.assertFalse(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle launched at cloud height");
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "bottles left in hand");
+        helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "a refused bottle started a launch");
+        helper.succeed();
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void craftingReturnsBottles(GameTestHelper helper) {
+        ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
+        ItemStack copper = new ItemStack(Items.COPPER_INGOT);
+        ItemStack iron = new ItemStack(Items.IRON_INGOT);
+        assertBottlesBack(helper, "cloud_boots", CraftingInput.of(3, 1, List.of(new ItemStack(Items.LEATHER_BOOTS), bottle.copy(), bottle.copy())), 2);
+        assertBottlesBack(helper, "copper_sky_hook", CraftingInput.of(3, 3, List.of(
+                ItemStack.EMPTY, copper.copy(), ItemStack.EMPTY,
+                copper.copy(), ItemStack.EMPTY, copper.copy(),
+                ItemStack.EMPTY, bottle.copy(), ItemStack.EMPTY)), 1);
+        assertBottlesBack(helper, "iron_sky_hook", CraftingInput.of(3, 3, List.of(
+                ItemStack.EMPTY, iron.copy(), ItemStack.EMPTY,
+                iron.copy(), ItemStack.EMPTY, iron.copy(),
+                ItemStack.EMPTY, bottle.copy(), ItemStack.EMPTY)), 1);
+        helper.succeed();
+    }
+
+    private static void assertBottlesBack(GameTestHelper helper, String recipe, CraftingInput input, int expected) {
+        ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, SkyLinealIndustry.id(recipe));
+        RecipeHolder<?> holder = helper.getLevel().getServer().getRecipeManager().byKey(key)
+                .orElseThrow(() -> helper.assertionException("no recipe " + key));
+        if (!(holder.value() instanceof CraftingRecipe crafting)) {
+            throw helper.assertionException(recipe + " is not a crafting recipe");
+        }
+        helper.assertTrue(crafting.matches(input, helper.getLevel()), "the test grid does not match " + recipe);
+        int bottles = crafting.getRemainingItems(input).stream().filter(stack -> stack.is(Items.GLASS_BOTTLE)).mapToInt(ItemStack::getCount).sum();
+        helper.assertValueEqual(bottles, expected, "glass bottles left by " + recipe);
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void bottlingACloud(GameTestHelper helper) {
+        CloudPlatformEntity platform = spawnPlatform(helper);
+        CloudLayout.Cell core = new CloudLayout.Cell(0, 0);
+        int density = platform.densityAt(core);
+        CloudLayout layout = platform.layout();
+        CloudCellPart part = part(helper, platform, core);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GLASS_BOTTLE, 2));
+        InteractionResult result = part.interact(player, InteractionHand.MAIN_HAND, new Vec3(0.3, CloudLayout.THICKNESS, 0.3));
+        helper.assertTrue(result.consumesAction(), "filling a bottle from the cloud was not handled: " + result);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "glass bottles left in hand");
+        helper.assertTrue(hasBottle(player), "no cloud in a bottle in the inventory");
+        helper.assertTrue(platform.layout().equals(layout), "bottling changed the cloud's cells");
+        helper.assertValueEqual(platform.densityAt(core), density, "core cell density");
+        helper.succeed();
+    }
+
     private static boolean hasBottle(ServerPlayer player) {
         return player.getInventory().contains(new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get()));
     }
@@ -558,7 +629,7 @@ public final class SliGameTests {
     @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
     public static void creationFormsAndLands(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.assertTrue(player.getMainHandItem().isEmpty(), "the bottle was not taken");
         helper.assertTrue(CloudCreation.boosting(player.getUUID()), "the launch gave no boost");
         helper.assertTrue(player.getEffect(MobEffects.LEVITATION) == null, "the launch used levitation");
@@ -595,7 +666,7 @@ public final class SliGameTests {
         BlockPos anchor = CloudPlatforms.anchorFor(player.getX(), feet - CloudCreation.FORM_DEPTH - CloudLayout.THICKNESS, player.getZ());
         BlockPos block = new BlockPos(anchor.getX(), feet, anchor.getZ());
         level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.startSequence()
                 .thenIdle(5)
                 .thenExecute(() -> helper.assertFalse(ownsCloud(helper, player), "a cloud formed into a blocked space"))
@@ -615,7 +686,7 @@ public final class SliGameTests {
     @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
     public static void creationMissDissolves(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         CloudPlatformEntity[] formed = new CloudPlatformEntity[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
@@ -645,7 +716,7 @@ public final class SliGameTests {
         } catch (IOException exception) {
             throw helper.assertionException("could not save the test island: " + exception);
         }
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FORMING), "the cloud never formed"))
                 .thenExecute(() -> {
@@ -681,7 +752,7 @@ public final class SliGameTests {
     public static void travelLandsOnOwnCloud(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         CloudPlatformEntity cloud = ownCloud(helper, player);
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.assertTrue(CloudCreation.mode(player.getUUID()).filter(CloudCreation.Mode.TRAVEL::equals).isPresent(), "an owner's launch did not travel");
         helper.assertTrue(CloudCreation.boosting(player.getUUID()) && player.getEffect(MobEffects.LEVITATION) == null, "the travel launch gave no motion boost");
         helper.startSequence()
@@ -724,7 +795,7 @@ public final class SliGameTests {
         ServerPlayer player = bottleUser(helper);
         CloudPlatformEntity cloud = ownCloud(helper, player);
         ItemStack boots = wearBoots(player);
-        helper.assertTrue(CloudCreation.start(player, InteractionHand.MAIN_HAND), "the bottle refused to launch");
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.startSequence()
                 .thenIdle(2)
                 .thenExecute(() -> player.setPos(player.getX(), cloud.surfaceY() - CloudCreation.MISS_DEPTH - 1.0, player.getZ()))
@@ -745,7 +816,7 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 300)
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.boots_charge_launches", timeoutTicks = 300)
     public static void bootsChargeLaunches(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         ItemStack boots = wearBoots(player);

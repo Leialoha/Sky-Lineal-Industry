@@ -2,7 +2,6 @@ package dev.leialoha.mods.sli.client.render;
 
 import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 
 final class CloudVolume {
     static final int HEADER_PIXELS = 6;
@@ -69,7 +68,7 @@ final class CloudVolume {
     }
 
     static int quantize(float value) {
-        return Math.round(Mth.clamp(value, 0.0F, MAX_DENSITY) / MAX_DENSITY * BYTE);
+        return Math.round(Math.clamp(value, 0.0F, MAX_DENSITY) / MAX_DENSITY * BYTE);
     }
 
     static int abgr(int red, int green, int blue, int alpha) {
