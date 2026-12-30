@@ -1,7 +1,7 @@
 {
   "parent": "sli:block/sky_hook",
   "textures": {
-    "metal": "minecraft:block/copper_block",
-    "particle": "minecraft:block/copper_block"
+    "metal": "sli:block/copper_sky_hook",
+    "particle": "sli:block/copper_sky_hook"
   }
 }

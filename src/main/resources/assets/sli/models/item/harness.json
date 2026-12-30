@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "minecraft:item/saddle"
+    "layer0": "sli:item/harness"
   }
 }
