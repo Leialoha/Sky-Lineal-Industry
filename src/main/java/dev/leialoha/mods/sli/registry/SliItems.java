@@ -3,6 +3,7 @@ package dev.leialoha.mods.sli.registry;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudArmor;
 import dev.leialoha.mods.sli.boots.CloudBootsItem;
+import dev.leialoha.mods.sli.visit.WindInABottleItem;
 import dev.leialoha.mods.sli.wind.BreezeTransformerItem;
 import dev.leialoha.mods.sli.balloon.BalloonItem;
 import dev.leialoha.mods.sli.bottle.BottleRocketItem;
@@ -31,6 +32,8 @@ public final class SliItems {
             ITEMS.registerItem("bottle_rocket", BottleRocketItem::new, properties -> properties.stacksTo(16));
     public static final DeferredItem<CloudInABottleItem> CLOUD_IN_A_BOTTLE =
             ITEMS.registerItem("cloud_in_a_bottle", CloudInABottleItem::new, properties -> properties.stacksTo(16).craftRemainder(Items.GLASS_BOTTLE));
+    public static final DeferredItem<WindInABottleItem> WIND_IN_A_BOTTLE =
+            ITEMS.registerItem("wind_in_a_bottle", WindInABottleItem::new, properties -> properties.stacksTo(16));
 
     public static final DeferredItem<CloudBootsItem> CLOUD_BOOTS =
             ITEMS.registerItem("cloud_boots", CloudBootsItem::new, properties -> properties.humanoidArmor(CloudArmor.MATERIAL, ArmorType.BOOTS));
@@ -73,6 +76,7 @@ public final class SliItems {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(BOTTLE_ROCKET.get());
             event.accept(CLOUD_IN_A_BOTTLE.get());
+            event.accept(WIND_IN_A_BOTTLE.get());
             event.accept(COPPER_SKY_HOOK.get());
             event.accept(IRON_SKY_HOOK.get());
             event.accept(DIAMOND_SKY_HOOK.get());

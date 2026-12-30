@@ -3,6 +3,7 @@ package dev.leialoha.mods.sli.access;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
+import dev.leialoha.mods.sli.visit.Visits;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -108,6 +109,12 @@ public final class CloudAccess {
         return Optional.empty();
     }
 
+    public static Optional<CloudPlatformEntity> mainAt(Level level, BlockPos pos) {
+        return cloudsAround(level, new AABB(pos)).stream()
+                .filter(cloud -> !cloud.isRemoved() && !cloud.fading() && cloud.owns(pos) && cloud.guard().owner().isPresent())
+                .findFirst().flatMap(CloudPlatformEntity::main);
+    }
+
     public static void set(MinecraftServer server, UUID owner, Guest guest) {
         Access before = CloudGuests.get(server).put(owner, guest);
         ServerPlayer player = server.getPlayerList().getPlayer(guest.id());
@@ -117,7 +124,7 @@ public final class CloudAccess {
                     continue;
                 }
                 cloud.refreshGuard();
-                if (before != Access.NONE && guest.access() == Access.NONE && player != null && player.level() == level && cloud.owns(player.blockPosition())) {
+                if (before != Access.NONE && guest.access() == Access.NONE && player != null && player.level() == level && !Visits.visiting(player, owner) && cloud.owns(player.blockPosition())) {
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, SOFT_LANDING_TICKS, 0, false, false, true));
                 }
             }

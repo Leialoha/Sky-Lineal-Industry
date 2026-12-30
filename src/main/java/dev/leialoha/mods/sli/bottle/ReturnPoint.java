@@ -24,7 +24,11 @@ public record ReturnPoint(ResourceKey<Level> dimension, Vec3 position, float yRo
         return player.getData(SliData.RETURN_POINT);
     }
 
+    public static ReturnPoint here(ServerPlayer player) {
+        return new ReturnPoint(player.level().dimension(), player.position(), player.getYRot(), player.getXRot());
+    }
+
     static void save(ServerPlayer player) {
-        player.setData(SliData.RETURN_POINT, Optional.of(new ReturnPoint(player.level().dimension(), player.position(), player.getYRot(), player.getXRot())));
+        player.setData(SliData.RETURN_POINT, Optional.of(here(player)));
     }
 }

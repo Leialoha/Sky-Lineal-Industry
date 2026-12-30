@@ -7,6 +7,7 @@ import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.bottle.ReturnPoint;
 import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
+import dev.leialoha.mods.sli.visit.Visit;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.GlobalPos;
@@ -33,6 +34,10 @@ public final class SliData {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Optional<ReturnPoint>>> RETURN_POINT = ATTACHMENTS.register("return_point",
             () -> AttachmentType.builder(() -> Optional.<ReturnPoint>empty())
                     .serialize(ReturnPoint.CODEC.xmap(Optional::of, Optional::orElseThrow), Optional::isPresent).copyOnDeath().build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Optional<Visit>>> VISIT = ATTACHMENTS.register("visit",
+            () -> AttachmentType.builder(() -> Optional.<Visit>empty())
+                    .serialize(Visit.CODEC.xmap(Optional::of, Optional::orElseThrow), Optional::isPresent).build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlobalPos>> CABLE_START = COMPONENTS.registerComponentType("cable_start",
             builder -> builder.persistent(GlobalPos.CODEC).networkSynchronized(GlobalPos.STREAM_CODEC));

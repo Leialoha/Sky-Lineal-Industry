@@ -6,6 +6,7 @@ import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.visit.Invites;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -14,6 +15,7 @@ import net.minecraft.commands.Commands;
 /*import net.minecraft.commands.CommandPermissionLevels;
 *///?}
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -35,12 +37,15 @@ public final class SliCommands {
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal(SkyLinealIndustry.MOD_ID)
-                //? if >=26.4 {
-                /*.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
-                *///?} else {
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                //?}
+                .then(Commands.literal("visit")
+                        .then(Commands.argument("host", UuidArgument.uuid())
+                                .executes(context -> Invites.accept(context.getSource().getPlayerOrException(), UuidArgument.getUuid(context, "host")) ? 1 : 0)))
                 .then(Commands.literal("platform")
+                        //? if >=26.4 {
+                        /*.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                        *///?} else {
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        //?}
                         .then(Commands.literal("create")
                                 .executes(context -> create(context, context.getSource().getPlayerOrException()))
                                 .then(Commands.argument("player", EntityArgument.player())

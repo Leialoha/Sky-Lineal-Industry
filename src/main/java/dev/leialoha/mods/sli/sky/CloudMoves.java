@@ -105,6 +105,10 @@ public final class CloudMoves {
         }
     }
 
+    public static void settle(ServerPlayer player, Vec3 at) {
+        SETTLING.put(player.getUUID(), new Settling(player.level(), at));
+    }
+
     private static Optional<CloudPlatformEntity> cloudAt(ServerLevel level, UUID owner, BlockPos pos) {
         return CloudPlatforms.all(level).stream()
                 .filter(cloud -> !cloud.isRemoved() && !cloud.fading() && cloud.owner().filter(owner::equals).isPresent())
@@ -334,7 +338,7 @@ public final class CloudMoves {
             rider.closeContainer();
             rider.resetFallDistance();
             if (rider.teleport(new TeleportTransition(this.to, at, Vec3.ZERO, rider.getYRot(), rider.getXRot(), TeleportTransition.DO_NOTHING)) != null) {
-                SETTLING.put(rider.getUUID(), new Settling(this.to, at));
+                settle(rider, at);
             }
         }
     }

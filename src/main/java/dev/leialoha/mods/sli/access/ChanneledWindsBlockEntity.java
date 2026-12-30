@@ -1,7 +1,9 @@
 package dev.leialoha.mods.sli.access;
 
+import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.sky.CloudMoves;
+import dev.leialoha.mods.sli.visit.CloudLinks;
 import dev.leialoha.mods.sli.wind.WindConsumer;
 import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
@@ -54,6 +56,13 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
         boolean running = WindNetworks.supply(level, pos) == WindNetworks.Supply.POWERED;
         if (running != state.getValue(ChanneledWindsBlock.RUNNING)) {
             level.setBlock(pos, state.setValue(ChanneledWindsBlock.RUNNING, running), 3);
+        }
+        CloudLinks links = CloudLinks.get(level.getServer());
+        CloudPlatformEntity cloud = running ? CloudAccess.mainAt(level, pos).orElse(null) : null;
+        if (cloud == null || cloud.owner().isEmpty()) {
+            links.forget(level.dimension(), pos);
+        } else if (links.running(level.getServer(), cloud.owner().get()).filter(link -> !link.winds().equals(pos) && link.dimension().equals(level.dimension())).isEmpty()) {
+            links.record(cloud.owner().get(), new CloudLinks.Link(level.dimension(), pos.immutable(), cloud.anchor()));
         }
     }
 

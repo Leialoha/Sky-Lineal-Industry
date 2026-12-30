@@ -13,6 +13,8 @@ import dev.leialoha.mods.sli.platform.CloudSupport;
 import dev.leialoha.mods.sli.registry.SliItems;
 import dev.leialoha.mods.sli.sky.CloudHomes;
 import dev.leialoha.mods.sli.sky.CloudsDimension;
+import dev.leialoha.mods.sli.hook.SkyHooks;
+import dev.leialoha.mods.sli.visit.Visits;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,7 +42,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import dev.leialoha.mods.sli.flight.SkyFlight;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -67,6 +68,7 @@ public final class CloudCreation {
     private static final double LANDING_HEIGHT = 64.0;
     private static final double CLOUD_SEARCH = 48.0;
     public static final double ARRIVAL_DROP = 16.0;
+    private static final double VISIT_RISE = 24.0;
     private static final int SWIRL_POINTS = 6;
     private static final float SWIRL_RADIUS = 4.0F;
 
@@ -122,6 +124,19 @@ public final class CloudCreation {
         return true;
     }
 
+    public static boolean canVisit(ServerPlayer player) {
+        if (SESSIONS.containsKey(player.getUUID())) {
+            return refuse(player, "already_launching");
+        }
+        return openSkyAbove(player) || refuse(player, "no_sky");
+    }
+
+    public static void visit(ServerPlayer player, UUID host, ServerLevel destination, BlockPos anchor) {
+        player.stopRiding();
+        SkyHooks.unclip(player);
+        start(player, new Session(player.getUUID(), player.level(), player.getY(), host, destination, anchor));
+    }
+
     public static boolean atCloudHeight(Entity player) {
         return player.getY() >= SliServerConfig.skyHeight();
     }
@@ -158,9 +173,15 @@ public final class CloudCreation {
         if (target != null || home != null) {
             ReturnPoint.save(player);
         }
+        Visits.end(player);
+        start(player, new Session(owner, level, player.getY(), tookBottle, target, home));
+    }
+
+    private static void start(ServerPlayer player, Session session) {
+        ServerLevel level = player.level();
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WIND_CHARGE_THROW, SoundSource.PLAYERS, 1.0F, 0.8F);
         level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY(), player.getZ(), 20, 0.4, 0.1, 0.4, 0.05);
-        SESSIONS.put(owner, new Session(owner, level, player.getY(), tookBottle, target, home));
+        SESSIONS.put(session.owner, session);
         SkyFlight.grant(player, SkyFlight.LAUNCH);
     }
 
@@ -231,10 +252,7 @@ public final class CloudCreation {
 
     private static void push(Session session, ServerPlayer player) {
         session.speed = Math.min(LAUNCH_SPEED, session.speed + LAUNCH_ACCELERATION);
-        Vec3 known = player.getKnownMovement();
-        Vec3 motion = new Vec3(known.x, session.speed, known.z);
-        player.setDeltaMovement(motion);
-        player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(), motion));
+        SkyFlight.lift(player, session.speed);
         if (player.getAbilities().flying) {
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
@@ -249,14 +267,14 @@ public final class CloudCreation {
     }
 
     private static void crossing(Session session, ServerPlayer player, double rise, int skyHeight) {
-        if (boosting(session, player, rise, skyHeight + BOOST_CUTOFF)) {
+        if (boosting(session, player, rise, session.visiting() ? Math.max(skyHeight, session.startY + VISIT_RISE) : skyHeight + BOOST_CUTOFF)) {
             if (session.stalled > STALL_TICKS) {
                 missed(session, player);
             }
             return;
         }
-        ServerLevel clouds = CloudsDimension.get(player.level().getServer());
-        BlockPos home = home(player).orElse(null);
+        ServerLevel clouds = session.visiting() ? session.destination : CloudsDimension.get(player.level().getServer());
+        BlockPos home = session.visiting() ? session.home : home(player).orElse(null);
         if (clouds == null || home == null) {
             missed(session, player);
             return;
@@ -285,13 +303,13 @@ public final class CloudCreation {
             session.ticks = 0;
         }
         session.platform = CloudPlatforms.all(session.level).stream()
-                .filter(platform -> platform.owner().filter(session.owner::equals).isPresent())
+                .filter(platform -> platform.owner().filter(session.target::equals).isPresent())
                 .findFirst()
                 .orElse(null);
         if (session.platform != null || session.ticks <= APEX_TIMEOUT && player.getY() >= session.home.getY() - MISS_DEPTH) {
             return;
         }
-        if (session.level.areEntitiesLoaded(ChunkPos.pack(session.home))) {
+        if (!session.visiting() && session.level.areEntitiesLoaded(ChunkPos.pack(session.home))) {
             CloudHomes.get(session.level.getServer()).forget(session.owner, session.home);
             session.lost = true;
         }
@@ -313,6 +331,7 @@ public final class CloudCreation {
         CloudPlatformEntity target = session.platform;
         if (target == null || target.isRemoved()) {
             finish(session, player, false);
+            Visits.goHome(player);
             return;
         }
         if (onTheCloud(player, target)) {
@@ -336,6 +355,7 @@ public final class CloudCreation {
     private static void missed(Session session, ServerPlayer player) {
         finish(session, player, false);
         CloudBoots.fellFromTheClouds(player);
+        Visits.goHome(player);
     }
 
     private static void launching(Session session, ServerPlayer player, double rise, int skyHeight) {
@@ -596,6 +616,9 @@ public final class CloudCreation {
         @Nullable CloudLayout layout;
         @Nullable BlockPos home;
         boolean crossed;
+        final double startY;
+        final UUID target;
+        final @Nullable ServerLevel destination;
         boolean lost;
 
         Session(UUID owner, ServerLevel level, double lastY, boolean tookBottle, @Nullable CloudPlatformEntity target, @Nullable BlockPos home) {
@@ -606,6 +629,25 @@ public final class CloudCreation {
             this.mode = target == null && home == null ? Mode.CREATE : Mode.TRAVEL;
             this.home = home;
             this.platform = target;
+            this.startY = lastY;
+            this.target = owner;
+            this.destination = null;
+        }
+
+        Session(UUID owner, ServerLevel level, double lastY, UUID host, ServerLevel destination, BlockPos anchor) {
+            this.owner = owner;
+            this.level = level;
+            this.lastY = lastY;
+            this.tookBottle = false;
+            this.mode = Mode.TRAVEL;
+            this.home = anchor;
+            this.startY = lastY;
+            this.target = host;
+            this.destination = destination;
+        }
+
+        boolean visiting() {
+            return this.destination != null;
         }
 
         boolean returnsBottle() {
