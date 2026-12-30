@@ -31,6 +31,7 @@ public final class BalloonRenderer extends EntityRenderer<BalloonEntity, Balloon
     private static final Map<DyeColor, Identifier> TEXTURES = textures();
     private static final int UNTINTED = -1;
     private static final int STRING = 0xFFE4E0D8;
+    private static final int OWN_STRING = 0x40E4E0D8;
     private static final int STRING_STEPS = 12;
     private static final double STRING_REACH = 4.0;
     private final ModelPart model = createModel().bakeRoot();
@@ -74,6 +75,8 @@ public final class BalloonRenderer extends EntityRenderer<BalloonEntity, Balloon
         super.extractRenderState(entity, state, partialTicks);
         state.texture = TEXTURES.get(entity.color());
         Player owner = entity.owner();
+        Minecraft minecraft = Minecraft.getInstance();
+        state.faded = owner != null && owner == minecraft.getCameraEntity() && minecraft.options.getCameraType().isFirstPerson();
         state.string = owner == null ? null
                 : owner.getPosition(partialTicks).add(0.0, SkyHooks.HARNESS_HEIGHT, 0.0).subtract(entity.getPosition(partialTicks));
     }
@@ -85,14 +88,16 @@ public final class BalloonRenderer extends EntityRenderer<BalloonEntity, Balloon
         Vec3 string = state.string;
         if (string != null) {
             float width = Minecraft.getInstance().gameRenderer.gameRenderState().windowRenderState.appropriateLineWidth;
-            collector.submitCustomGeometry(poseStack, RenderTypes.lines(), (pose, buffer) -> {
+            int color = state.faded ? OWN_STRING : STRING;
+            RenderType lines = state.faded ? RenderTypes.linesTranslucentNoDepthWrite() : RenderTypes.lines();
+            collector.submitCustomGeometry(poseStack, lines, (pose, buffer) -> {
                 for (int i = 0; i < STRING_STEPS; i++) {
                     Vec3 from = along(string, (double) i / STRING_STEPS);
                     Vec3 to = along(string, (double) (i + 1) / STRING_STEPS);
                     Vec3 normal = to.subtract(from).normalize();
                     for (Vec3 at : new Vec3[]{from, to}) {
                         buffer.addVertex(pose, (float) at.x, (float) at.y, (float) at.z)
-                                .setColor(STRING)
+                                .setColor(color)
                                 .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z)
                                 .setLineWidth(width);
                     }
@@ -110,5 +115,6 @@ public final class BalloonRenderer extends EntityRenderer<BalloonEntity, Balloon
     public static final class State extends EntityRenderState {
         Identifier texture = TEXTURES.get(DyeColor.WHITE);
         @Nullable Vec3 string;
+        boolean faded;
     }
 }

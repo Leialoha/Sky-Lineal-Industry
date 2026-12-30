@@ -162,6 +162,9 @@ public final class BalloonClientGameTests {
         ClientSteps.onClient(sequence, minecraft -> minecraft.player.setXRot(-70.0F));
         sequence.thenIdle(10);
         ClientSteps.screenshot(sequence, "balloons-above", true);
+        ClientSteps.onClient(sequence, minecraft -> minecraft.player.setXRot(0.0F));
+        sequence.thenIdle(10);
+        ClientSteps.screenshot(sequence, "balloons-ahead", true);
         sequence.thenExecute(() -> helper.assertValueEqual(Balloons.count(player), 5, "balloons while flying"))
                 .thenSucceed();
     }
