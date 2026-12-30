@@ -2,6 +2,9 @@ package dev.leialoha.mods.sli.gametest;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.platform.CloudLayout;
+import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliItems;
 import dev.leialoha.mods.sli.wind.BreezeTransformerBlockEntity;
@@ -15,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 @ClientGameTests(SkyLinealIndustry.MOD_ID)
 public final class WindClientGameTests {
@@ -48,6 +52,33 @@ public final class WindClientGameTests {
         sequence.thenExecute(() -> {
             ClientSteps.player(helper).closeContainer();
             ClientSteps.player(helper).getInventory().clearContent();
+        }).thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/floor_9x8x9", batch = "sli.client.wind_countdown", timeoutTicks = 400, skyAccess = true)
+    public static void countdownLooks(GameTestHelper helper) {
+        BlockPos at = new BlockPos(4, 2, 4);
+        Vec3 origin = helper.absoluteVec(new Vec3(4.0, 2.0 - CloudLayout.THICKNESS, 4.0));
+        CloudPlatformEntity platform = CloudPlatforms.spawn(helper.getLevel(), ClientSteps.player(helper).getUUID(),
+                new CloudLayout(List.of(new CloudLayout.Cell(0, 0))), origin.x, origin.y, origin.z);
+        CondenserGameTests.windless(helper.getLevel(), helper.absolutePos(at));
+        var sequence = helper.startSequence();
+        sequence.thenIdle(5).thenExecute(() -> platform.restoreGrowth(5));
+        sequence.thenExecute(() -> ClientSteps.lookAt(helper, at, Direction.SOUTH, 2.2))
+                .thenWaitUntil(ClientSteps.waitForCrosshair(helper, at))
+                .thenWaitUntil(() -> helper.assertTrue(platform.showsCountdownTo(ClientSteps.player(helper)), "the owner does not see the countdown"))
+                .thenIdle(30);
+        sequence.thenWaitUntil(() -> helper.assertTrue(platform.tickCount % 20 == 8, "waiting for the red part of the second"));
+        ClientSteps.screenshot(sequence, "countdown-bar", true);
+        sequence.thenWaitUntil(() -> helper.assertTrue(platform.tickCount % 20 == 1, "waiting for the white part of the second"));
+        ClientSteps.screenshot(sequence, "countdown-blink", true);
+        ClientSteps.onClient(sequence, ClientSteps::useCrosshair);
+        sequence.thenIdle(10);
+        ClientSteps.onClient(sequence, minecraft -> ClientSteps.openMenu(minecraft, SliBlocks.CLOUD_CONDENSER_MENU.get()));
+        ClientSteps.screenshot(sequence, "countdown-screen", true);
+        sequence.thenExecute(() -> {
+            ClientSteps.player(helper).closeContainer();
+            platform.discard();
         }).thenSucceed();
     }
 }

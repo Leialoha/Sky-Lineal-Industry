@@ -13,7 +13,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 public final class SkyMachineMenu extends AbstractContainerMenu {
-    public static final int DATA_COUNT = 3;
+    public static final int DATA_COUNT = 4;
     public static final int STOPPED = 0;
     public static final int RUNNING = 1;
     public static final int NO_WIND = 2;
@@ -88,6 +88,10 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
 
     public int secondaryStat() {
         return this.data.get(2);
+    }
+
+    public int countdown() {
+        return this.data.get(3);
     }
 
     @Override

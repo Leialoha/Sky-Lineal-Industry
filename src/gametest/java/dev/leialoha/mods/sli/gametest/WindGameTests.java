@@ -32,6 +32,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityTypes;
@@ -273,6 +274,10 @@ public final class WindGameTests {
         BlockPos stone = stoneSpot(platform);
         CloudPlatforms.Outcome[] placed = new CloudPlatforms.Outcome[1];
         AABB around = new AABB(anchor).inflate(40.0);
+        ServerPlayer visitor = survivor(helper, new Vec3(48.5, 9.0, 48.5));
+        visitor.setNoGravity(true);
+        ServerPlayer stranger = survivor(helper, new Vec3(1.0, 1.0, 1.0));
+        stranger.setNoGravity(true);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(((CloudCondenserBlockEntity) level.getBlockEntity(anchor)).running(), "the condenser never started"))
                 .thenExecute(() -> platform.restoreGrowth(1000))
@@ -286,11 +291,19 @@ public final class WindGameTests {
                     assertHeld(helper, platform, stone);
                     helper.assertFalse(((CloudCondenserBlockEntity) level.getBlockEntity(anchor)).running(), "the condenser runs without wind");
                     helper.assertTrue(platform.windlessTicks() < CloudPlatformEntity.OUTAGE_TICKS, "the countdown did not start");
+                    helper.assertTrue(platform.showsCountdownTo(visitor), "a player on the cloud does not see the countdown");
+                    helper.assertFalse(platform.showsCountdownTo(stranger), "a player away from the cloud sees the countdown");
+                    int seconds = platform.countdownSeconds();
+                    helper.assertTrue(seconds > 0 && seconds < 60, "seconds left: " + seconds);
+                    helper.assertValueEqual(CloudCondensers.countdownSeconds(level, anchor), seconds, "seconds shown by the condenser");
                     platform.allowWithoutWind(20);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(platform.isRemoved() && !IslandJobs.busy(owner), "the cloud did not pack itself away"))
                 .thenExecute(() -> {
                     helper.assertTrue(Islands.hasSaved(level.getServer(), owner), "the cloud was not stored");
+                    helper.assertFalse(platform.showsCountdownTo(visitor), "the countdown outlived the cloud");
+                    helper.assertTrue(visitor.hasEffect(MobEffects.SLOW_FALLING), "a player on the cloud got no Slow Falling");
+                    helper.assertFalse(stranger.hasEffect(MobEffects.SLOW_FALLING), "a player away from the cloud got Slow Falling");
                     helper.assertTrue(level.getBlockState(stone).isAir() && level.getBlockState(anchor).isAir(), "blocks were left behind");
                     helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, around).isEmpty(), "blocks dropped as items");
                     Vec3 at = helper.absoluteVec(WIDE_CLOUD);
@@ -310,8 +323,28 @@ public final class WindGameTests {
                 .thenExecute(() -> {
                     assertHeld(helper, placed[0].platform(), stone);
                     helper.assertValueEqual(placed[0].platform().windlessTicks(), CloudPlatformEntity.OUTAGE_TICKS, "the countdown once the wind is back");
+                    helper.assertFalse(placed[0].platform().showsCountdownTo(visitor), "the countdown is still shown with wind");
                 })
                 .thenSucceed();
+    }
+
+    @GameTestCase(template = "wide_sky", batch = "sli.wind_countdown_blinks", timeoutTicks = 200, skyAccess = true)
+    public static void countdownBlinks(GameTestHelper helper) {
+        Vec3 at = helper.absoluteVec(WIDE_CLOUD);
+        CloudPlatformEntity platform = CloudPlatforms.spawn(helper.getLevel(), UUID.randomUUID(), SINGLE, at.x, at.y, at.z);
+        CondenserGameTests.windless(helper.getLevel(), platform.anchor());
+        int[] white = new int[1];
+        var sequence = helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> platform.restoreGrowth(5))
+                .thenWaitUntil(() -> helper.assertTrue(platform.countdownSeconds() > 0, "the countdown did not start"));
+        for (int i = 0; i < 40; i++) {
+            sequence.thenIdle(1).thenExecute(() -> white[0] += platform.blinking() ? 1 : 0);
+        }
+        sequence.thenExecute(() -> {
+            helper.assertValueEqual(white[0], 10, "white ticks in two seconds");
+            platform.discard();
+        }).thenSucceed();
     }
 
     @GameTestCase(template = "testkit/empty_5x6x5")

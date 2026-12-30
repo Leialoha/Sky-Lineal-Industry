@@ -23,9 +23,11 @@ import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -54,7 +56,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     public static final int RETURN_TICKS = 20 * 60 * 5;
     private static final int REFUSED_TICKS = 20 * 10;
     private static final int WIND_CHECK_TICKS = 20;
-    private static final int COUNTDOWN_TICKS = 20 * 10;
+    private static final int BLINK_TICKS = 5;
     private static final int SOFT_LANDING_TICKS = 20 * 30;
     private static final double SOFT_LANDING_HEIGHT = 64.0;
     private static final EntityDataAccessor<Long> FORMED_AT =
@@ -83,6 +85,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private int windlessTicks = OUTAGE_TICKS;
     private boolean warned;
     private boolean toldRefused;
+    private @Nullable ServerBossEvent countdown;
 
     public CloudPlatformEntity(EntityType<? extends CloudPlatformEntity> type, Level level) {
         super(type, level);
@@ -180,6 +183,10 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
 
     private @Nullable CloudPlatformEntity mainCloud(ServerLevel level) {
         return this.parent != null && level.getEntity(this.parent) instanceof CloudPlatformEntity main && !main.isRemoved() ? main : null;
+    }
+
+    public Optional<CloudPlatformEntity> main() {
+        return this.isIsland() ? Optional.ofNullable(this.level() instanceof ServerLevel level ? this.mainCloud(level) : null) : Optional.of(this);
     }
 
     public void vanish() {
@@ -285,11 +292,12 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         CloudCondensers.Power power = CloudCondensers.power(this);
         if (this.grown <= power.poweredBudget() && this.familyDensity <= power.poweredDensity()) {
             if (this.warned) {
-                this.tellOwner(level, Component.translatable("sli.cloud.wind_back"), false);
+                this.tellOwner(level, Component.translatable("sli.cloud.wind_back"));
             }
             this.warned = false;
             this.toldRefused = false;
             this.windlessTicks = OUTAGE_TICKS;
+            this.hideCountdown();
             return;
         }
         if (power.unknown()) {
@@ -297,9 +305,12 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         }
         if (!this.warned) {
             this.warned = true;
-            this.tellOwner(level, Component.translatable("sli.cloud.no_wind", clock(this.windlessTicks)), false);
-        } else if (this.windlessTicks > 0 && this.windlessTicks <= COUNTDOWN_TICKS && !this.toldRefused) {
-            this.tellOwner(level, Component.translatable("sli.cloud.countdown", clock(this.windlessTicks)), true);
+            this.tellOwner(level, Component.translatable("sli.cloud.no_wind", clock(this.windlessTicks)));
+        }
+        if (this.toldRefused) {
+            this.hideCountdown();
+        } else {
+            this.showCountdown(level);
         }
         this.windlessTicks -= WIND_CHECK_TICKS;
         if (this.windlessTicks < 0) {
@@ -307,23 +318,65 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         }
     }
 
-    private void packAway(ServerLevel level) {
+    private void showCountdown(ServerLevel level) {
+        if (this.countdown == null) {
+            this.countdown = new ServerBossEvent(UUID.randomUUID(), Component.empty(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+        }
+        ServerBossEvent bar = this.countdown;
+        bar.setName(Component.translatable("sli.cloud.countdown", clock(this.windlessTicks)));
+        bar.setProgress(Math.clamp((float) this.windlessTicks / (this.windlessTicks > OUTAGE_TICKS ? RETURN_TICKS : OUTAGE_TICKS), 0.0F, 1.0F));
+        List<AABB> above = this.landingAreas();
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (player.getUUID().equals(this.owner) || player.level() == level && above.stream().anyMatch(area -> area.contains(player.position()))) {
+                bar.addPlayer(player);
+            } else {
+                bar.removePlayer(player);
+            }
+        }
+    }
+
+    public boolean blinking() {
+        return this.countdown != null && this.tickCount % WIND_CHECK_TICKS < BLINK_TICKS;
+    }
+
+    private void hideCountdown() {
+        if (this.countdown != null) {
+            this.countdown.removeAllPlayers();
+            this.countdown = null;
+        }
+    }
+
+    public int countdownSeconds() {
+        return this.countdown == null ? 0 : Math.max(0, this.windlessTicks) / 20;
+    }
+
+    public boolean showsCountdownTo(ServerPlayer player) {
+        return this.countdown != null && this.countdown.getPlayers().contains(player);
+    }
+
+    private List<AABB> landingAreas() {
         List<AABB> above = new ArrayList<>();
         above.add(this.landingArea());
         this.islands().forEach(island -> above.add(island.landingArea()));
+        return above;
+    }
+
+    private void packAway(ServerLevel level) {
+        List<AABB> above = this.landingAreas();
         CloudPlatforms.Outcome outcome = CloudPlatforms.dissolve(this, SliServerConfig.skyHeight(), () -> {
             for (ServerPlayer player : level.players()) {
                 if (above.stream().anyMatch(area -> area.contains(player.position()))) {
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, SOFT_LANDING_TICKS, 0, false, false, true));
                 }
             }
-            this.tellOwner(level, Component.translatable("sli.cloud.packed_away"), false);
+            this.tellOwner(level, Component.translatable("sli.cloud.packed_away"));
         });
+        this.hideCountdown();
         if (!outcome.succeeded()) {
             this.windlessTicks = REFUSED_TICKS;
             if (!this.toldRefused) {
                 this.toldRefused = true;
-                this.tellOwner(level, Component.translatable("sli.cloud.cannot_pack", outcome.refusal()), false);
+                this.tellOwner(level, Component.translatable("sli.cloud.cannot_pack", outcome.refusal()));
             }
         }
     }
@@ -332,14 +385,9 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         return this.layoutBounds().inflate(CloudLayout.CELL_SIZE, 1.0, CloudLayout.CELL_SIZE).expandTowards(0.0, SOFT_LANDING_HEIGHT, 0.0);
     }
 
-    private void tellOwner(ServerLevel level, Component message, boolean overlay) {
+    private void tellOwner(ServerLevel level, Component message) {
         ServerPlayer player = this.owner == null ? null : level.getServer().getPlayerList().getPlayer(this.owner);
-        if (player == null) {
-            return;
-        }
-        if (overlay) {
-            player.sendOverlayMessage(message);
-        } else {
+        if (player != null) {
             player.sendSystemMessage(message);
         }
     }
@@ -494,12 +542,16 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
                 this.refreshClaims();
             }
             this.watchWind(level);
+            if (this.countdown != null) {
+                this.countdown.setColor(this.blinking() ? BossEvent.BossBarColor.WHITE : BossEvent.BossBarColor.RED);
+            }
         }
         this.placeParts();
     }
 
     @Override
     public void remove(Entity.RemovalReason reason) {
+        this.hideCountdown();
         if (reason.shouldDestroy() && !this.isIsland() && this.fadeTicks < 0 && this.level() instanceof ServerLevel) {
             this.islands().forEach(CloudPlatformEntity::vanish);
         }

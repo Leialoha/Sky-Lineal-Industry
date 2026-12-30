@@ -55,6 +55,11 @@ public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
     }
 
     @Override
+    protected int countdown() {
+        return !this.running() && this.level instanceof ServerLevel serverLevel ? CloudCondensers.countdownSeconds(serverLevel, this.worldPosition) : 0;
+    }
+
+    @Override
     protected MachineRegistry registry() {
         return CloudCondensers.REGISTRY;
     }

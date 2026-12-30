@@ -70,6 +70,15 @@ public final class CloudCondensers {
                 && platform.covers(platform.cellAt(pos.getX(), pos.getZ()));
     }
 
+    public static int countdownSeconds(ServerLevel level, BlockPos pos) {
+        for (CloudPlatformEntity platform : level.getEntitiesOfClass(CloudPlatformEntity.class, around(pos))) {
+            if (onPlatform(platform, pos)) {
+                return platform.main().map(CloudPlatformEntity::countdownSeconds).orElse(0);
+            }
+        }
+        return 0;
+    }
+
     public static Power power(CloudPlatformEntity main) {
         Level level = main.level();
         List<CloudPlatformEntity> family = new ArrayList<>();

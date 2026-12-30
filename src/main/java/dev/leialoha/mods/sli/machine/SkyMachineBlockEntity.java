@@ -36,7 +36,8 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
             return switch (index) {
                 case 0 -> SkyMachineBlockEntity.this.status();
                 case 1 -> SkyMachineBlockEntity.this.primaryStat();
-                default -> SkyMachineBlockEntity.this.secondaryStat();
+                case 2 -> SkyMachineBlockEntity.this.secondaryStat();
+                default -> SkyMachineBlockEntity.this.countdown();
             };
         }
 
@@ -68,6 +69,10 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
 
     protected int status() {
         return this.running() ? SkyMachineMenu.RUNNING : SkyMachineMenu.STOPPED;
+    }
+
+    protected int countdown() {
+        return 0;
     }
 
     protected void work(ServerLevel level, BlockPos pos) {
