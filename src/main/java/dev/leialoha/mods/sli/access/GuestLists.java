@@ -1,5 +1,7 @@
 package dev.leialoha.mods.sli.access;
 
+import dev.leialoha.mods.sli.sky.CloudMoves;
+import dev.leialoha.mods.sli.sky.MoveCloudPayload;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +32,7 @@ public final class GuestLists {
         event.registrar("1")
                 .playToServer(AddGuestPayload.TYPE, AddGuestPayload.STREAM_CODEC, GuestLists::add)
                 .playToServer(SetGuestPayload.TYPE, SetGuestPayload.STREAM_CODEC, GuestLists::set)
+                .playToServer(MoveCloudPayload.TYPE, MoveCloudPayload.STREAM_CODEC, GuestLists::move)
                 .playToClient(GuestListPayload.TYPE, GuestListPayload.STREAM_CODEC, GuestLists::show);
     }
 
@@ -43,7 +46,19 @@ public final class GuestLists {
         return player.containerMenu instanceof ChanneledWindsMenu menu && menu.containerId == menuId && menu.stillValid(player) && menu.ownedBy(player);
     }
 
-    static void send(ServerPlayer player, Component notice) {
+    private static void move(MoveCloudPayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer owner) || !editing(owner, payload.menu()) || !(owner.containerMenu instanceof ChanneledWindsMenu menu)) {
+            return;
+        }
+        if (payload.start()) {
+            menu.position().ifPresent(winds -> send(owner, CloudMoves.start(owner, winds)));
+        } else {
+            CloudMoves.cancel(owner.getUUID());
+            send(owner, Component.translatable("sli.move.cancelled"));
+        }
+    }
+
+    public static void send(ServerPlayer player, Component notice) {
         if (player.containerMenu instanceof ChanneledWindsMenu menu && player.connection.hasChannel(GuestListPayload.TYPE)) {
             List<Guest> guests = CloudGuests.get(player.level().getServer()).list(player.getUUID());
             PacketDistributor.sendToPlayer(player, new GuestListPayload(menu.containerId, guests, notice));

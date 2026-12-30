@@ -2,33 +2,49 @@ package dev.leialoha.mods.sli.access;
 
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 
 public final class ChanneledWindsMenu extends AbstractContainerMenu {
+    public static final int DATA_COUNT = 3;
     private final ContainerLevelAccess access;
-    private final DataSlot running;
+    private final ContainerData data;
     private List<Guest> guests = List.of();
     private Component notice = Component.empty();
     private int changes;
 
     public ChanneledWindsMenu(int containerId) {
-        this(containerId, ContainerLevelAccess.NULL, DataSlot.standalone());
+        this(containerId, ContainerLevelAccess.NULL, new SimpleContainerData(DATA_COUNT));
     }
 
-    ChanneledWindsMenu(int containerId, ContainerLevelAccess access, DataSlot running) {
+    ChanneledWindsMenu(int containerId, ContainerLevelAccess access, ContainerData data) {
         super(SliBlocks.CHANNELED_WINDS_MENU.get(), containerId);
         this.access = access;
-        this.running = running;
-        this.addDataSlot(running);
+        this.data = data;
+        this.addDataSlots(data);
     }
 
     public boolean running() {
-        return this.running.get() == 1;
+        return this.data.get(0) == 1;
+    }
+
+    public int spareWind() {
+        return this.data.get(1);
+    }
+
+    public int movingSeconds() {
+        return this.data.get(2);
+    }
+
+    Optional<BlockPos> position() {
+        return this.access.evaluate((level, pos) -> pos);
     }
 
     public List<Guest> guests() {

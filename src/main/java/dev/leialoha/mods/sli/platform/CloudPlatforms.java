@@ -8,6 +8,8 @@ import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
 import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.registry.SliEntities;
+import dev.leialoha.mods.sli.sky.CloudHomes;
+import dev.leialoha.mods.sli.sky.CloudsDimension;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +45,12 @@ public final class CloudPlatforms {
                 .filter(platform -> platform.owner().filter(owner::equals).isPresent())
                 .findFirst();
         if (existing.isEmpty()) {
+            if (CloudHomes.get(level.getServer()).find(owner).isPresent()) {
+                return Outcome.failed(Problem.IN_THE_CLOUDS, null);
+            }
+            if (CloudsDimension.is(level)) {
+                return Outcome.failed(Problem.NOT_HERE, null);
+            }
             placeHere.run();
             return Outcome.succeeded(null, 0);
         }
@@ -100,13 +108,7 @@ public final class CloudPlatforms {
         BlockPos anchor = platform.anchor();
         IslandCapture.Result capture = IslandCapture.capture(level, CloudCondensers.footprints(platform), anchor, skyHeight);
         if (!capture.accepted()) {
-            return Outcome.failed(switch (capture.problem()) {
-                case GROUND -> Problem.GROUND;
-                case TOO_FAR -> Problem.TOO_FAR;
-                case TOO_LARGE -> Problem.TOO_LARGE;
-                case UNLOADED -> Problem.UNLOADED;
-                case NONE -> throw new IllegalStateException("accepted capture reported as refused");
-            }, capture.at());
+            return refused(capture);
         }
         if (capture.blocks().isEmpty()) {
             platform.discard();
@@ -127,6 +129,16 @@ public final class CloudPlatforms {
         return Outcome.succeeded(platform, capture.blocks().size());
     }
 
+    public static Outcome refused(IslandCapture.Result capture) {
+        return Outcome.failed(switch (capture.problem()) {
+            case GROUND -> Problem.GROUND;
+            case TOO_FAR -> Problem.TOO_FAR;
+            case TOO_LARGE -> Problem.TOO_LARGE;
+            case UNLOADED -> Problem.UNLOADED;
+            case NONE -> throw new IllegalStateException("accepted capture reported as refused");
+        }, capture.at());
+    }
+
     private static void runThen(@Nullable Runnable then) {
         if (then != null) {
             then.run();
@@ -139,6 +151,9 @@ public final class CloudPlatforms {
         platform.setPos(anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
+        if (CloudsDimension.is(level)) {
+            CloudHomes.get(level.getServer()).record(owner, platform.anchor());
+        }
         return platform;
     }
 
@@ -165,7 +180,9 @@ public final class CloudPlatforms {
         BUSY,
         UNWRITABLE,
         UNREADABLE,
-        OBSTRUCTED
+        OBSTRUCTED,
+        IN_THE_CLOUDS,
+        NOT_HERE
     }
 
     public record Outcome(@Nullable CloudPlatformEntity platform, int islandBlocks, Problem problem, @Nullable BlockPos at) {
@@ -193,6 +210,8 @@ public final class CloudPlatforms {
                 case UNWRITABLE -> Component.translatable("sli.island.refused.unwritable");
                 case UNREADABLE -> Component.translatable("sli.island.refused.unreadable");
                 case OBSTRUCTED -> Component.translatable("sli.island.refused.obstructed", where);
+                case IN_THE_CLOUDS -> Component.translatable("sli.island.refused.in_the_clouds");
+                case NOT_HERE -> Component.translatable("sli.cloud_in_a_bottle.not_here");
                 case NONE -> Component.empty();
             };
         }

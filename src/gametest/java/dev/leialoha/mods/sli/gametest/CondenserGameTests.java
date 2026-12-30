@@ -24,6 +24,8 @@ import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.sky.CloudMoves;
+import dev.leialoha.mods.sli.sky.CloudsDimension;
 import dev.leialoha.mods.sli.machine.SkyMachineBlock;
 import dev.leialoha.mods.sli.machine.SkyMachineMenu;
 import dev.leialoha.mods.sli.weight.CloudGravity;
@@ -442,6 +444,7 @@ public final class CondenserGameTests {
             }
         }
         around.removeAll(placed);
+        around.removeIf(pos -> !platform.covers(platform.cellAt(pos.getX(), pos.getZ())));
         around.stream().limit((count + 1) / 2).forEach(pos -> transformer(level, pos));
         return placed;
     }
@@ -463,7 +466,7 @@ public final class CondenserGameTests {
         int budget = placed.size() * FULL_CONDENSER;
         BlockPos[] stone = new BlockPos[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(placed.stream().allMatch(pos -> running(level, pos)), "the condensers never started"))
+                .thenWaitUntil(() -> CloudsGameTests.patient(helper, placed.stream().allMatch(pos -> running(level, pos)), "the condensers never started"))
                 .thenExecute(() -> {
                     main.restoreGrowth(mainGrowth);
                     helper.assertValueEqual(0, CloudCondensers.islandCount(main, 0, mainGrowth), "an island grew before the main cloud was full");
@@ -504,6 +507,56 @@ public final class CondenserGameTests {
                 .thenSucceed();
     }
 
+    @GameTestCase(template = "huge_sky", batch = "sli.condenser_islands_move", timeoutTicks = 1600, skyAccess = true)
+    public static void islandsMoveToTheClouds(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel clouds = CloudsDimension.get(level.getServer());
+        net.minecraft.server.level.ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CloudPlatformEntity main = bigRoot(helper, owner.getUUID(), HUGE_CLOUD);
+        BlockPos anchor = main.anchor();
+        owner.setNoGravity(true);
+        owner.setPos(anchor.getX(), anchor.getY() + 3.0, anchor.getZ());
+        List<BlockPos> placed = condensers(level, main, condensersFor(main, CloudCondensers.sequence(main).size() + CloudGrowth.ISLAND_CELLS));
+        BlockPos[] winds = new BlockPos[1];
+        BlockPos[] stone = new BlockPos[1];
+        int[] grown = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> CloudsGameTests.patient(helper, placed.stream().allMatch(pos -> running(level, pos)), "the condensers never started"))
+                .thenExecute(() -> main.restoreGrowth(ALL))
+                .thenWaitUntil(() -> helper.assertTrue(island(main, 0) != null && cells(island(main, 0)) > 1, "the first island never appeared"))
+                .thenExecute(() -> {
+                    stone[0] = island(main, 0).anchor();
+                    level.setBlockAndUpdate(stone[0], Blocks.STONE.defaultBlockState());
+                    winds[0] = BlockPos.betweenClosedStream(anchor.offset(-20, 0, 5), anchor.offset(20, 0, 20)).map(BlockPos::immutable)
+                            .filter(pos -> java.util.stream.IntStream.range(0, 3).allMatch(i -> main.covers(main.cellAt(pos.getX() + i, pos.getZ()))))
+                            .findFirst().orElseThrow();
+                    CloudsGameTests.machines(level, winds[0], 2);
+                })
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    helper.assertTrue(placed.stream().allMatch(pos -> running(level, pos)), "a condenser stopped before moving");
+                    grown[0] = main.grown();
+                    helper.assertValueEqual(CloudMoves.start(owner, winds[0]).getString(), "", "refusal");
+                })
+                .thenWaitUntil(() -> CloudsGameTests.patient(helper, owner.level() == clouds, "the cloud did not move"))
+                .thenIdle(80)
+                .thenExecute(() -> {
+                    CloudPlatformEntity moved = CloudPlatforms.all(clouds).stream()
+                            .filter(cloud -> cloud.owner().filter(owner.getUUID()::equals).isPresent()).findFirst().orElseThrow();
+                    helper.assertValueEqual(moved.grown(), grown[0], "growth after moving");
+                    helper.assertTrue(island(moved, 0) != null && island(moved, 0).anchor().equals(stone[0]), "the island did not move");
+                    helper.assertTrue(clouds.getBlockState(stone[0]).is(Blocks.STONE), "the stone fell off the moved island");
+                    helper.assertTrue(level.getBlockState(stone[0]).isAir(), "the stone was copied");
+                    helper.assertTrue(placed.stream().allMatch(pos -> running(clouds, pos)), "a condenser stopped after moving");
+                    BlockPos.betweenClosed(anchor.offset(-4, 0, -4), anchor.offset(9, 0, 4)).forEach(pos -> clouds.removeBlock(pos, false));
+                    clouds.removeBlock(stone[0], false);
+                    BlockPos.betweenClosed(winds[0], winds[0].east(2)).forEach(pos -> clouds.removeBlock(pos, false));
+                    moved.discard();
+                    owner.teleportTo(level, anchor.getX(), anchor.getY(), anchor.getZ(), java.util.Set.of(), 0.0F, 0.0F, true);
+                })
+                .thenSucceed();
+    }
+
     @GameTestCase(template = "huge_sky", batch = "sli.condenser_islands_survive_dissolve", timeoutTicks = 1600, skyAccess = true)
     public static void islandsSurviveDissolve(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -517,7 +570,7 @@ public final class CondenserGameTests {
         CloudPlatforms.Outcome[] dissolved = new CloudPlatforms.Outcome[1];
         CloudPlatforms.Outcome[] rebuilt = new CloudPlatforms.Outcome[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(placed.stream().allMatch(pos -> running(level, pos)), "the condensers never started"))
+                .thenWaitUntil(() -> CloudsGameTests.patient(helper, placed.stream().allMatch(pos -> running(level, pos)), "the condensers never started"))
                 .thenExecute(() -> main.restoreGrowth(ALL))
                 .thenWaitUntil(() -> helper.assertTrue(island(main, 0) != null, "the first island never appeared"))
                 .thenExecute(() -> {

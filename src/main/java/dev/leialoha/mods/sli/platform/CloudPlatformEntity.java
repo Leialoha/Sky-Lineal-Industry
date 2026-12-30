@@ -7,6 +7,8 @@ import dev.leialoha.mods.sli.access.CloudGuests;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.condenser.CloudGrowth;
+import dev.leialoha.mods.sli.sky.CloudHomes;
+import dev.leialoha.mods.sli.sky.CloudsDimension;
 import dev.leialoha.mods.sli.weight.CloudGravity;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -399,7 +401,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         return this.countdown != null && this.countdown.getPlayers().contains(player);
     }
 
-    private List<AABB> landingAreas() {
+    public List<AABB> landingAreas() {
         List<AABB> above = new ArrayList<>();
         above.add(this.landingArea());
         this.islands().forEach(island -> above.add(island.landingArea()));
@@ -598,6 +600,9 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     @Override
     public void remove(Entity.RemovalReason reason) {
         this.hideCountdown();
+        if (reason.shouldDestroy() && this.owner != null && this.level() instanceof ServerLevel level && CloudsDimension.is(level)) {
+            CloudHomes.get(level.getServer()).forget(this.owner, this.anchor());
+        }
         if (reason.shouldDestroy() && !this.isIsland() && this.fadeTicks < 0 && this.level() instanceof ServerLevel) {
             this.islands().forEach(CloudPlatformEntity::vanish);
         }

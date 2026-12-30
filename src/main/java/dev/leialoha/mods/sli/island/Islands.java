@@ -103,6 +103,11 @@ public final class Islands {
     }
 
     public static void restoreOne(ServerLevel level, SavedIsland.Entry entry, BlockPos pos) {
+        restoreQuietly(level, entry, pos);
+        level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK, pos, Block.getId(entry.state()));
+    }
+
+    public static void restoreQuietly(ServerLevel level, SavedIsland.Entry entry, BlockPos pos) {
         level.setBlock(pos, entry.state(), RESTORE_FLAGS);
         if (entry.blockEntity() != null) {
             BlockEntity blockEntity = level.getBlockEntity(pos);
@@ -114,7 +119,6 @@ public final class Islands {
                 level.sendBlockUpdated(pos, entry.state(), entry.state(), Block.UPDATE_CLIENTS);
             }
         }
-        level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK, pos, Block.getId(entry.state()));
     }
 
     public static void dropAsItem(ServerLevel level, SavedIsland.Entry entry, BlockPos pos) {

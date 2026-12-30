@@ -7,10 +7,14 @@ import dev.leialoha.mods.sli.access.ChanneledWindsMenu;
 import dev.leialoha.mods.sli.access.Guest;
 import dev.leialoha.mods.sli.access.GuestLists;
 import dev.leialoha.mods.sli.access.SetGuestPayload;
+import dev.leialoha.mods.sli.sky.CloudMoves;
+import dev.leialoha.mods.sli.sky.CloudsDimension;
+import dev.leialoha.mods.sli.sky.MoveCloudPayload;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 //? if >=26.4 {
@@ -21,6 +25,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import org.jspecify.annotations.Nullable;
 
@@ -34,13 +39,17 @@ public final class ChanneledWindsScreen extends AbstractContainerScreen<Channele
     private static final int ROW_HEIGHT = 18;
     private static final int LIST_TOP = 43;
     private static final int NOTICE_Y = 139;
+    private static final int NOTICE_LINES = 2;
+    private static final int MOVE_Y = 159;
 
     private @Nullable EditBox name;
+    private @Nullable Button move;
     private int scroll;
     private int seen = -1;
+    private int shownWind = -1;
 
     public ChanneledWindsScreen(ChanneledWindsMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 176, 154);
+        super(menu, inventory, title, 176, 182);
     }
 
     @Override
@@ -65,7 +74,27 @@ public final class ChanneledWindsScreen extends AbstractContainerScreen<Channele
             this.addRenderableWidget(Button.builder(Component.literal("x"), button -> this.set(guest, Access.NONE))
                     .bounds(this.leftPos + 151, y, 16, 16).build());
         }
+        this.move = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.send(new MoveCloudPayload(this.menu.containerId, this.menu.movingSeconds() == 0)))
+                .bounds(this.leftPos + 8, this.topPos + MOVE_Y, 160, 16).build());
+        this.shownWind = -1;
+        this.showMove();
         this.seen = this.menu.changes();
+    }
+
+    private void showMove() {
+        if (this.move == null || this.minecraft.level == null) {
+            return;
+        }
+        int seconds = this.menu.movingSeconds();
+        String target = CloudsDimension.is(this.minecraft.level) ? "sli.move.button.overworld" : "sli.move.button.clouds";
+        Component label = seconds > 0 ? Component.translatable("sli.move.button.cancel", seconds) : Component.translatable(target);
+        if (!label.equals(this.move.getMessage())) {
+            this.move.setMessage(label);
+        }
+        if (this.shownWind != this.menu.spareWind()) {
+            this.shownWind = this.menu.spareWind();
+            this.move.setTooltip(Tooltip.create(Component.translatable("sli.move.button.tooltip", CloudMoves.WIND, this.shownWind)));
+        }
     }
 
     private void add() {
@@ -88,6 +117,7 @@ public final class ChanneledWindsScreen extends AbstractContainerScreen<Channele
     @Override
     protected void containerTick() {
         super.containerTick();
+        this.showMove();
         if (this.seen != this.menu.changes()) {
             this.rebuildWidgets();
         }
@@ -146,6 +176,9 @@ public final class ChanneledWindsScreen extends AbstractContainerScreen<Channele
             graphics.text(this.font, Component.literal(guests.get(row + this.scroll).name()), 12, LIST_TOP + row * ROW_HEIGHT + 5, NAME_COLOR, true);
         }
         Component line = guests.isEmpty() && this.menu.notice().getString().isEmpty() ? Component.translatable("sli.channeled_winds.empty") : this.menu.notice();
-        graphics.text(this.font, line, 8, NOTICE_Y, TEXT_COLOR, false);
+        List<FormattedCharSequence> lines = this.font.split(line, this.imageWidth - 16);
+        for (int i = 0; i < Math.min(NOTICE_LINES, lines.size()); i++) {
+            graphics.text(this.font, lines.get(i), 8, NOTICE_Y + i * this.font.lineHeight, TEXT_COLOR, false);
+        }
     }
 }

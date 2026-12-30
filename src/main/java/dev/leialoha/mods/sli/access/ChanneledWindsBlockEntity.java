@@ -1,6 +1,7 @@
 package dev.leialoha.mods.sli.access;
 
 import dev.leialoha.mods.sli.registry.SliBlocks;
+import dev.leialoha.mods.sli.sky.CloudMoves;
 import dev.leialoha.mods.sli.wind.WindConsumer;
 import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
@@ -11,7 +12,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -25,6 +26,10 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
 
     public boolean running() {
         return this.getBlockState().getValue(ChanneledWindsBlock.RUNNING);
+    }
+
+    private int spareWind() {
+        return this.level instanceof ServerLevel serverLevel ? WindNetworks.network(serverLevel, this.worldPosition).spare() : 0;
     }
 
     @Override
@@ -81,14 +86,23 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
 
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
-        return new ChanneledWindsMenu(containerId, ContainerLevelAccess.create(this.level, this.worldPosition), new DataSlot() {
+        return new ChanneledWindsMenu(containerId, ContainerLevelAccess.create(this.level, this.worldPosition), new ContainerData() {
             @Override
-            public int get() {
-                return ChanneledWindsBlockEntity.this.running() ? 1 : 0;
+            public int get(int index) {
+                return switch (index) {
+                    case 0 -> ChanneledWindsBlockEntity.this.running() ? 1 : 0;
+                    case 1 -> ChanneledWindsBlockEntity.this.spareWind();
+                    default -> CloudMoves.secondsLeft(player.getUUID());
+                };
             }
 
             @Override
-            public void set(int value) {
+            public void set(int index, int value) {
+            }
+
+            @Override
+            public int getCount() {
+                return ChanneledWindsMenu.DATA_COUNT;
             }
         });
     }
