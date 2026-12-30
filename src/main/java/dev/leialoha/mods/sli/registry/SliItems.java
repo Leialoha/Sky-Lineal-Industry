@@ -2,14 +2,18 @@ package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudArmor;
+import dev.leialoha.mods.sli.balloon.BalloonItem;
 import dev.leialoha.mods.sli.bottle.BottleRocketItem;
 import dev.leialoha.mods.sli.bottle.CloudInABottleItem;
 import dev.leialoha.mods.sli.hook.HarnessItem;
 import dev.leialoha.mods.sli.hook.RopeItem;
 import dev.leialoha.mods.sli.hook.TetheringCableItem;
+import java.util.EnumMap;
+import java.util.Map;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.equipment.ArmorType;
@@ -34,6 +38,7 @@ public final class SliItems {
     public static final DeferredItem<RopeItem> ROPE = ITEMS.registerItem("rope", RopeItem::new);
     public static final DeferredItem<TetheringCableItem> TETHERING_CABLE =
             ITEMS.registerItem("tethering_cable", TetheringCableItem::new, properties -> properties.stacksTo(16));
+    public static final Map<DyeColor, DeferredItem<BalloonItem>> BALLOONS = balloons();
     public static final DeferredItem<BlockItem> COPPER_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.COPPER_SKY_HOOK);
     public static final DeferredItem<BlockItem> IRON_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.IRON_SKY_HOOK);
     public static final DeferredItem<BlockItem> DIAMOND_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.DIAMOND_SKY_HOOK);
@@ -44,6 +49,14 @@ public final class SliItems {
             ITEMS.registerItem("cloud_density_upgrade", Item::new, properties -> properties.stacksTo(16));
 
     private SliItems() {
+    }
+
+    private static Map<DyeColor, DeferredItem<BalloonItem>> balloons() {
+        Map<DyeColor, DeferredItem<BalloonItem>> balloons = new EnumMap<>(DyeColor.class);
+        for (DyeColor color : DyeColor.values()) {
+            balloons.put(color, ITEMS.registerItem(color.getSerializedName() + "_balloon", properties -> new BalloonItem(color, properties), properties -> properties.stacksTo(16)));
+        }
+        return balloons;
     }
 
     public static void register(IEventBus modBus) {
@@ -60,6 +73,7 @@ public final class SliItems {
             event.accept(DIAMOND_SKY_HOOK.get());
             event.accept(TETHERING_CABLE.get());
             event.accept(ROPE.get());
+            BALLOONS.values().forEach(balloon -> event.accept(balloon.get()));
             event.accept(CLOUD_CONDENSER.get());
             event.accept(CLOUD_EXPANSION.get());
             event.accept(CLOUD_DENSITY.get());

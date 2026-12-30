@@ -2,12 +2,15 @@ package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import com.mojang.serialization.Codec;
+import dev.leialoha.mods.sli.balloon.Balloons;
 import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
+import java.util.List;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.world.item.DyeColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -20,6 +23,9 @@ public final class SliData {
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Clip>> CLIP = ATTACHMENTS.register("clip",
             () -> AttachmentType.builder(() -> Clip.NONE).sync(Clip.STREAM_CODEC).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<List<DyeColor>>> BALLOONS = ATTACHMENTS.register("balloons",
+            () -> AttachmentType.builder(() -> List.<DyeColor>of()).serialize(Balloons.CODEC, colors -> !colors.isEmpty()).copyOnDeath().build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlobalPos>> CABLE_START = COMPONENTS.registerComponentType("cable_start",
             builder -> builder.persistent(GlobalPos.CODEC).networkSynchronized(GlobalPos.STREAM_CODEC));

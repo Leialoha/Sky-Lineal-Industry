@@ -29,6 +29,7 @@ public final class HookPhysics {
     private static final double VERTICAL_DRAG = 0.98;
     private static final double MIN_FLAT = 0.1;
     private static final double SETTLE = 0.05;
+    private static final double NEARER = 0.01;
 
     private HookPhysics() {
     }
@@ -118,6 +119,25 @@ public final class HookPhysics {
         player.setDeltaMovement(cap(motion));
         tether(player, line.point(SkyHooks.harnessPoint(player)), rope);
         return line;
+    }
+
+    public static ZiplineRide fly(Player player, Level level, ZiplineRide line, double rope) {
+        Vec3 harness = SkyHooks.harnessPoint(player);
+        double t = ZiplineRide.along(line.start(), line.end(), harness);
+        Optional<ZiplineRide> next = Optional.empty();
+        if (t > 1.0) {
+            BlockPos end = line.to();
+            next = ZiplineRide.next(level, end, line.from()).map(other -> new ZiplineRide(end, other));
+        } else if (t < 0.0) {
+            BlockPos end = line.from();
+            next = ZiplineRide.next(level, end, line.to()).map(other -> new ZiplineRide(end, other));
+        }
+        ZiplineRide held = line;
+        if (next.isPresent() && next.get().point(harness).distanceTo(harness) < line.point(harness).distanceTo(harness) - NEARER) {
+            held = next.get();
+        }
+        tether(player, held.point(harness), rope);
+        return held;
     }
 
     private static Vec3 redirect(Vec3 motion, Vec3 from, Vec3 to) {

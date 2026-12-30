@@ -1,6 +1,8 @@
 package dev.leialoha.mods.sli.client.hook;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.balloon.BalloonItem;
+import dev.leialoha.mods.sli.balloon.Balloons;
 import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
 import dev.leialoha.mods.sli.hook.HookPayload;
@@ -151,6 +153,10 @@ public final class SkyHookClient {
             return;
         }
         Clip clip = SkyHooks.clip(player);
+        if (clip.clipped() && !clip.grabbing() && Balloons.flying(player)) {
+            fly(player, clip);
+            return;
+        }
         if (!clip.clipped() || player.getAbilities().flying || player.isSpectator()) {
             reset();
             return;
@@ -269,10 +275,40 @@ public final class SkyHookClient {
         return input.lengthSqr() > 1.0 ? input.normalize() : input;
     }
 
-    private static void ride(LocalPlayer player, Clip clip) {
+    private static void fly(LocalPlayer player, Clip clip) {
+        ZiplineRide current = line;
+        Clip seen = seenClip;
+        reset();
+        float reach = SkyHooks.maxRope(player, clip);
+        if (clip.riding()) {
+            line = current;
+            seenClip = seen;
+            pickLine(clip);
+            changeLine(HookPhysics.fly(player, player.level(), line, reach));
+            ropeKey = null;
+        } else {
+            HookPhysics.tether(player, SkyHooks.anchor(clip.hook()), reach);
+        }
+        seenClip = clip;
+        player.resetFallDistance();
+    }
+
+    private static void pickLine(Clip clip) {
         if (line == null || !clip.equals(seenClip) && !clip.sameLine(line.from(), line.to())) {
             line = new ZiplineRide(clip.hook(), clip.other());
         }
+    }
+
+    private static void changeLine(ZiplineRide next) {
+        if (!next.same(line.from(), line.to())) {
+            ClientPacketDistributor.sendToServer(HookPayload.ride(next.from(), next.to()));
+            ropeKey = Clip.riding(next.from(), next.to(), 0.0F);
+        }
+        line = next;
+    }
+
+    private static void ride(LocalPlayer player, Clip clip) {
+        pickLine(clip);
         double push = 0.0;
         if (player.input.keyPresses.forward()) {
             Vec3 along = line.direction().multiply(1.0, 0.0, 1.0);
@@ -282,12 +318,7 @@ public final class SkyHookClient {
             }
         }
         adjustRope(player, line.point(SkyHooks.harnessPoint(player)), SkyHooks.maxRope(player, clip));
-        ZiplineRide next = HookPhysics.ride(player, player.level(), line, swingInput(player), push, rope);
-        if (!next.same(line.from(), line.to())) {
-            ClientPacketDistributor.sendToServer(HookPayload.ride(next.from(), next.to()));
-            ropeKey = Clip.riding(next.from(), next.to(), 0.0F);
-        }
-        line = next;
+        changeLine(HookPhysics.ride(player, player.level(), line, swingInput(player), push, rope));
     }
 
     @SubscribeEvent
@@ -335,7 +366,7 @@ public final class SkyHookClient {
     private static boolean holdsHookTool(LocalPlayer player) {
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack held = player.getItemInHand(hand);
-            if (held.is(SliItems.TETHERING_CABLE.get()) || held.is(SliItems.ROPE.get())) {
+            if (held.is(SliItems.TETHERING_CABLE.get()) || held.is(SliItems.ROPE.get()) || held.getItem() instanceof BalloonItem) {
                 return true;
             }
         }
