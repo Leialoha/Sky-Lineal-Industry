@@ -1,7 +1,22 @@
 {
   "variants": {
-    "": {
+    "support=up": {
       "model": "sli:block/diamond_sky_hook"
+    },
+    "support=north": {
+      "model": "sli:block/diamond_sky_hook_wall"
+    },
+    "support=east": {
+      "model": "sli:block/diamond_sky_hook_wall",
+      "y": 90
+    },
+    "support=south": {
+      "model": "sli:block/diamond_sky_hook_wall",
+      "y": 180
+    },
+    "support=west": {
+      "model": "sli:block/diamond_sky_hook_wall",
+      "y": 270
     }
   }
 }

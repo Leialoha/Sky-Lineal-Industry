@@ -5,6 +5,7 @@ import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
 import dev.leialoha.mods.sli.hook.HookPhysics;
 import dev.leialoha.mods.sli.hook.RopeItem;
+import dev.leialoha.mods.sli.hook.SkyHookBlock;
 import dev.leialoha.mods.sli.hook.SkyHookBlockEntity;
 import dev.leialoha.mods.sli.hook.SkyHookTier;
 import dev.leialoha.mods.sli.hook.SkyHooks;
@@ -35,9 +36,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -145,6 +148,69 @@ public final class HookGameTests {
                 .thenSucceed();
     }
 
+    private static BlockPos place(GameTestHelper helper, ServerPlayer player, BlockPos against, Direction face) {
+        ItemStack stack = new ItemStack(SliBlocks.IRON_SKY_HOOK.get());
+        Vec3 at = Vec3.atCenterOf(against).relative(face, 0.5);
+        stack.useOn(new UseOnContext(helper.getLevel(), player, InteractionHand.MAIN_HAND, stack, new BlockHitResult(at, face, against, false)));
+        return against.relative(face);
+    }
+
+    private static void assertSupport(GameTestHelper helper, BlockPos pos, Direction side) {
+        BlockState state = helper.getLevel().getBlockState(pos);
+        helper.assertTrue(state.is(SliBlocks.IRON_SKY_HOOK.get()), "no hook was placed at " + helper.relativePos(pos));
+        helper.assertValueEqual(side, state.getValue(SkyHookBlock.SUPPORT), "the side the hook holds to");
+    }
+
+    @GameTestCase(template = "wide_sky", batch = "sli.hook_support", timeoutTicks = 60)
+    public static void needsSupport(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = player(helper, 40.5, 1.0, 40.5);
+        BlockPos stone = helper.absolutePos(new BlockPos(10, 6, 10));
+        BlockPos fence = helper.absolutePos(new BlockPos(20, 6, 10));
+        BlockPos chain = helper.absolutePos(new BlockPos(30, 6, 10));
+        level.setBlockAndUpdate(stone, Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(fence, Blocks.OAK_FENCE.defaultBlockState());
+        level.setBlockAndUpdate(chain, Blocks.IRON_CHAIN.defaultBlockState());
+        assertSupport(helper, place(helper, player, stone, Direction.DOWN), Direction.UP);
+        for (Direction face : Direction.Plane.HORIZONTAL) {
+            assertSupport(helper, place(helper, player, stone, face), face.getOpposite());
+        }
+        assertSupport(helper, place(helper, player, fence, Direction.DOWN), Direction.UP);
+        assertSupport(helper, place(helper, player, chain, Direction.DOWN), Direction.UP);
+        helper.assertTrue(level.getBlockState(place(helper, player, stone, Direction.UP)).isAir(), "a hook stands on top of a block");
+        helper.assertTrue(level.getBlockState(place(helper, player, fence, Direction.EAST)).isAir(), "a hook holds to the side of a fence");
+
+        BlockPos wall = helper.absolutePos(new BlockPos(10, 6, 30));
+        BlockPos farWall = helper.absolutePos(new BlockPos(25, 6, 30));
+        level.setBlockAndUpdate(wall, Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(farWall, Blocks.BEDROCK.defaultBlockState());
+        BlockPos hook = place(helper, player, wall, Direction.EAST);
+        BlockPos far = place(helper, player, farWall, Direction.WEST);
+        helper.assertValueEqual(SkyHooks.link(level, hook, far), SkyHooks.Link.LINKED, "link between two wall hooks");
+        Vec3 under = SkyHooks.anchor(hook).subtract(0.0, 3.0, 0.0);
+        player.setPos(under.x, under.y, under.z);
+        wearHarness(player);
+        SkyHooks.use(player, hook);
+        helper.assertTrue(SkyHooks.clipped(player), "could not clip onto a wall hook");
+        BlockPos floating = hook(helper, SliBlocks.COPPER_SKY_HOOK.get(), 40, 6, 30);
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    helper.assertTrue(level.getBlockState(floating).is(SliBlocks.COPPER_SKY_HOOK.get()), "an old floating hook fell without a change next to it");
+                    level.setBlockAndUpdate(floating.north(), Blocks.BEDROCK.defaultBlockState());
+                    helper.assertTrue(level.getBlockState(floating).isAir(), "a floating hook survived a change next to it");
+                    level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+                    helper.assertTrue(level.getBlockState(hook).isAir(), "the hook survived losing its wall");
+                    helper.assertTrue(entity(level, far).links().isEmpty(), "the far hook kept a link to the lost hook");
+                    List<ItemEntity> dropped = level.getEntitiesOfClass(ItemEntity.class, new AABB(hook).inflate(2.0));
+                    helper.assertTrue(dropped.stream().anyMatch(item -> item.getItem().is(SliBlocks.IRON_SKY_HOOK.get().asItem())), "the hook did not drop");
+                    helper.assertTrue(dropped.stream().anyMatch(item -> item.getItem().is(SliItems.TETHERING_CABLE.get())), "the cable did not drop");
+                    dropped.forEach(ItemEntity::discard);
+                })
+                .thenWaitUntil(() -> helper.assertFalse(SkyHooks.clipped(player), "losing the hook did not release the player"))
+                .thenSucceed();
+    }
+
     @GameTestCase(template = "wide_sky", batch = "sli.hook_linking", timeoutTicks = 100)
     public static void linking(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -176,7 +242,7 @@ public final class HookGameTests {
 
         BlockPos walledA = hook(helper, SliBlocks.IRON_SKY_HOOK.get(), 60, 6, 2);
         BlockPos walledB = hook(helper, SliBlocks.IRON_SKY_HOOK.get(), 70, 6, 2);
-        level.setBlockAndUpdate(helper.absolutePos(new BlockPos(65, 6, 2)), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(helper.absolutePos(new BlockPos(65, 6, 2)), Blocks.BEDROCK.defaultBlockState());
         helper.assertValueEqual(SkyHooks.link(level, walledA, walledB), SkyHooks.Link.BLOCKED, "link through a wall");
 
         ServerPlayer player = player(helper, 80.5, 1.0, 80.5);
@@ -385,8 +451,8 @@ public final class HookGameTests {
         helper.assertValueEqual(SkyHooks.link(level, a, b), SkyHooks.Link.LINKED, "cable to break");
         helper.assertValueEqual(SkyHooks.link(level, c, d), SkyHooks.Link.LINKED, "cable to keep");
         BlockPos wall = helper.absolutePos(new BlockPos(15, 8, 10));
-        level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(helper.absolutePos(new BlockPos(15, 6, 20)), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wall, Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(helper.absolutePos(new BlockPos(15, 6, 20)), Blocks.BEDROCK.defaultBlockState());
         AABB around = new AABB(SkyHooks.anchor(a), SkyHooks.anchor(b)).inflate(2.0);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertFalse(SkyHooks.linked(level, a, b), "a cable through a block did not break"))
@@ -457,7 +523,7 @@ public final class HookGameTests {
         helper.assertTrue(SkyHooks.holds(player, SkyHooks.clip(player)), "the grab let go at the top");
 
         BlockPos capped = hook(helper, SliBlocks.IRON_SKY_HOOK.get(), 30, 8, 10);
-        level.setBlockAndUpdate(capped.above(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(capped.above(), Blocks.BEDROCK.defaultBlockState());
         ServerPlayer blocked = player(helper, 30.5, 4.5, 10.5);
         wearHarness(blocked);
         SkyHooks.use(blocked, capped);
@@ -492,7 +558,7 @@ public final class HookGameTests {
         BlockPos wall = BlockPos.containing(target.x - 0.6, target.y + 0.5, target.z);
         for (int y = -2; y <= 3; y++) {
             for (int z = -2; z <= 2; z++) {
-                level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.BEDROCK.defaultBlockState());
             }
         }
         for (int i = 0; i < 20; i++) {

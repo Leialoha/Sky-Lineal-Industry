@@ -1,0 +1,7 @@
+{
+  "parent": "sli:block/sky_hook_wall",
+  "textures": {
+    "metal": "minecraft:block/copper_block",
+    "particle": "minecraft:block/copper_block"
+  }
+}
