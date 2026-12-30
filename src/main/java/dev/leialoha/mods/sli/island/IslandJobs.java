@@ -38,6 +38,9 @@ public final class IslandJobs {
             if (job instanceof BreakJob breaking && breaking.level == level && breaking.remaining.contains(pos)) {
                 return true;
             }
+            if (job instanceof BuildJob building && building.level == level && building.positions.contains(pos)) {
+                return true;
+            }
         }
         return false;
     }
@@ -162,10 +165,14 @@ public final class IslandJobs {
 
     private static final class BuildJob extends Job<SavedIsland.Entry> {
         private final BlockPos anchor;
+        private final Set<BlockPos> positions = new HashSet<>();
 
         BuildJob(ServerLevel level, UUID owner, BlockPos anchor, List<SavedIsland.Entry> order) {
             super(level, owner, order);
             this.anchor = anchor;
+            for (SavedIsland.Entry entry : order) {
+                this.positions.add(anchor.offset(entry.offset()));
+            }
         }
 
         @Override

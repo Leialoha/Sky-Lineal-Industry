@@ -205,7 +205,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private void queueColumns(ServerLevel level, BlockPos anchor, CloudLayout.Cell cell) {
         for (int dx = 0; dx < CELL_BLOCKS; dx++) {
             for (int dz = 0; dz < CELL_BLOCKS; dz++) {
-                CloudGravity.queue(level, new BlockPos(anchor.getX() + cell.x() * CELL_BLOCKS + dx, anchor.getY(), anchor.getZ() + cell.z() * CELL_BLOCKS + dz));
+                CloudGravity.queueColumn(level, new BlockPos(anchor.getX() + cell.x() * CELL_BLOCKS + dx, anchor.getY(), anchor.getZ() + cell.z() * CELL_BLOCKS + dz));
             }
         }
     }

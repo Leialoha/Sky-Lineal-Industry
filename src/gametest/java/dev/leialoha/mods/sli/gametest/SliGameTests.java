@@ -449,6 +449,14 @@ public final class SliGameTests {
         if (!(event.getServer() instanceof GameTestServer) && !Boolean.getBoolean("testkit.client")) {
             return;
         }
+        List.of(SliServerConfig.MAX_REACH, SliServerConfig.DIRT_STRENGTH, SliServerConfig.PLANK_STRENGTH, SliServerConfig.STONE_STRENGTH,
+                        SliServerConfig.METAL_STRENGTH, SliServerConfig.LOG_STRENGTH, SliServerConfig.FENCE_STRENGTH, SliServerConfig.SLAB_STRENGTH,
+                        SliServerConfig.STONE_HANG, SliServerConfig.PLANK_HANG, SliServerConfig.METAL_HANG, SliServerConfig.LOG_HANG,
+                        SliServerConfig.FENCE_HANG, SliServerConfig.CHAIN_HANG, SliServerConfig.STONE_DROP, SliServerConfig.PLANK_DROP,
+                        SliServerConfig.METAL_DROP, SliServerConfig.LOG_DROP, SliServerConfig.FENCE_DROP, SliServerConfig.CHAIN_DROP,
+                        SliServerConfig.WARNING_TICKS)
+                .forEach(value -> value.set(value.getDefault()));
+        SliServerConfig.DEBRIS_DAMAGE.set(SliServerConfig.DEFAULT_DEBRIS_DAMAGE);
         SliServerConfig.SKY_HEIGHT.set(TEST_SKY_HEIGHT);
         SliServerConfig.COLUMN_LOAD.set(TEST_COLUMN_LOAD);
     }
@@ -626,7 +634,7 @@ public final class SliGameTests {
         return CloudPlatforms.all(helper.getLevel()).stream().anyMatch(platform -> platform.owner().filter(player.getUUID()::equals).isPresent());
     }
 
-    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_forms", timeoutTicks = 200)
     public static void creationFormsAndLands(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
@@ -658,14 +666,14 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 500)
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_blocked", timeoutTicks = 500)
     public static void creationBlockedFallsBack(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
         int feet = (int) Math.floor(player.getY());
         BlockPos anchor = CloudPlatforms.anchorFor(player.getX(), feet - CloudCreation.FORM_DEPTH - CloudLayout.THICKNESS, player.getZ());
         BlockPos block = new BlockPos(anchor.getX(), feet, anchor.getZ());
-        level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(block, Blocks.BEDROCK.defaultBlockState());
         helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
         helper.startSequence()
                 .thenIdle(5)
@@ -683,7 +691,7 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_miss", timeoutTicks = 200)
     public static void creationMissDissolves(GameTestHelper helper) {
         ServerPlayer player = bottleUser(helper);
         helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
@@ -705,7 +713,7 @@ public final class SliGameTests {
                 .thenSucceed();
     }
 
-    @GameTestCase(template = "testkit/empty_5x6x5", timeoutTicks = 200)
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_rebuilds", timeoutTicks = 200)
     public static void creationRebuildsStoredIsland(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = bottleUser(helper);
@@ -885,7 +893,7 @@ public final class SliGameTests {
                 .thenExecute(() -> {
                     helper.assertFalse(CloudBoots.chargeRelease(player), "a full charge launched from a cloud");
                     helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "a launch started on a cloud");
-                    level.setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(roof, Blocks.BEDROCK.defaultBlockState());
                     player.setPos(covered.x, covered.y, covered.z);
                     helper.assertFalse(CloudBoots.canLaunchFrom(player), "the boots would launch under a roof");
                     player.setPos(player.getX(), cloud.surfaceY() + 12.0, player.getZ());

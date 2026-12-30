@@ -20,6 +20,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -49,6 +50,7 @@ public final class CloudGravity {
     public static void queue(ServerLevel level, BlockPos pos) {
         if (pos.getY() + 1 >= SliServerConfig.skyHeight()) {
             PENDING.computeIfAbsent(level, key -> new LinkedHashSet<>()).add(pos.immutable());
+            Structures.changed(level, pos);
         }
     }
 
@@ -58,25 +60,30 @@ public final class CloudGravity {
         }
     }
 
-    @SubscribeEvent
-    static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
-        if (event.getLevel() instanceof ServerLevel level) {
-            queueSolid(level, event.getPos());
-            queueSolid(level, event.getPos().above());
+    public static void queueColumn(ServerLevel level, BlockPos base) {
+        queue(level, base);
+        BlockPos pos = base.above();
+        for (int i = 1; i < MAX_COLUMN && level.isLoaded(pos) && !level.getBlockState(pos).isAir(); i++) {
+            queue(level, pos);
+            pos = pos.above();
         }
     }
 
-    private static void queueSolid(ServerLevel level, BlockPos pos) {
-        if (!level.isLoaded(pos) || !level.getBlockState(pos).isAir()) {
-            queue(level, pos);
+    @SubscribeEvent
+    static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            queue(level, event.getPos());
+            queue(level, event.getPos().above());
         }
     }
 
     @SubscribeEvent
     static void onServerTick(ServerTickEvent.Post event) {
-        if (PENDING.isEmpty()) {
-            return;
-        }
+        checkPending();
+        Structures.tick(event.getServer().getAllLevels());
+    }
+
+    private static void checkPending() {
         int budget = CHECKS_PER_TICK;
         int scans = SCANS_PER_TICK;
         Iterator<Map.Entry<ServerLevel, LinkedHashSet<BlockPos>>> levels = PENDING.entrySet().iterator();
@@ -89,7 +96,11 @@ public final class CloudGravity {
                 BlockPos pos = positions.next();
                 positions.remove();
                 scans--;
-                if (!level.isLoaded(pos) || level.getBlockState(pos).isAir()) {
+                if (!level.isLoaded(pos)) {
+                    continue;
+                }
+                BlockState state = level.getBlockState(pos);
+                if (state.isAir() || isFixed(state)) {
                     continue;
                 }
                 batch.add(Map.entry(level, pos));
@@ -107,6 +118,7 @@ public final class CloudGravity {
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
         PENDING.clear();
+        Structures.clear();
     }
 
     public static void check(ServerLevel level, BlockPos pos) {
@@ -125,19 +137,27 @@ public final class CloudGravity {
             }
             return;
         }
-        if (FallingBlock.isFree(level.getBlockState(pos.below()))) {
-            if (!(state.getBlock() instanceof FallingBlock)) {
-                fall(level, pos, state, false);
-            }
-            return;
-        }
-        BlockPos base = pos;
-        for (int i = 0; i < MAX_COLUMN && !level.getBlockState(base.below()).isAir(); i++) {
-            base = base.below();
-        }
+        BlockPos base = columnBase(level, pos);
         if (CloudGround.supports(level, base)) {
             checkColumn(level, base);
         }
+    }
+
+    static boolean canDrop(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return isSubject(level, pos, state) && !(state.getBlock() instanceof FallingBlock && FallingBlock.isFree(level.getBlockState(pos.below())));
+    }
+
+    private static boolean endsColumn(BlockState state) {
+        return state.isAir() || state.getBlock() instanceof SkyHookBlock;
+    }
+
+    static BlockPos columnBase(ServerLevel level, BlockPos pos) {
+        BlockPos base = pos;
+        for (int i = 0; i < MAX_COLUMN && !endsColumn(level.getBlockState(base.below())); i++) {
+            base = base.below();
+        }
+        return base;
     }
 
     public static int blockLimit(ServerLevel level, BlockPos pos) {
@@ -156,7 +176,7 @@ public final class CloudGravity {
                 && !state.getCollisionShape(level, pos).isEmpty();
     }
 
-    private static boolean isFixed(BlockState state) {
+    static boolean isFixed(BlockState state) {
         return state.getBlock().defaultDestroyTime() < 0.0F;
     }
 
@@ -166,7 +186,7 @@ public final class CloudGravity {
         BlockPos.MutableBlockPos cursor = base.mutable();
         for (int i = 0; i < MAX_COLUMN && level.isInsideBuildHeight(cursor); i++) {
             BlockState state = level.getBlockState(cursor);
-            if (state.isAir()) {
+            if (endsColumn(state)) {
                 break;
             }
             if (IslandJobs.holds(level, cursor)) {
@@ -191,6 +211,10 @@ public final class CloudGravity {
         for (int i = sinking; i < column.size(); i++) {
             shift(level, column.get(i), column.get(i - sinking));
         }
+        for (BlockPos vacated : column.subList(column.size() - sinking, column.size())) {
+            level.getBlockState(vacated).updateNeighbourShapes(level, vacated, Block.UPDATE_ALL);
+        }
+        queueAll(level, column);
     }
 
     private static void shift(ServerLevel level, BlockPos from, BlockPos to) {
@@ -201,7 +225,34 @@ public final class CloudGravity {
         Islands.restoreOne(level, new SavedIsland.Entry(BlockPos.ZERO, state, data), to);
     }
 
-    private static FallingBlockEntity fall(ServerLevel level, BlockPos pos, BlockState state, boolean sinking) {
+    static boolean wouldSink(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!isSubject(level, pos, state)) {
+            return false;
+        }
+        BlockPos base = columnBase(level, pos);
+        if (!CloudGround.supports(level, base)) {
+            return false;
+        }
+        if (base.equals(pos) && CloudWeights.weight(state) > blockLimit(level, pos)) {
+            return true;
+        }
+        List<Integer> weights = new ArrayList<>();
+        BlockPos.MutableBlockPos cursor = base.mutable();
+        for (int i = 0; i < MAX_COLUMN && level.isInsideBuildHeight(cursor); i++) {
+            BlockState carried = cursor.equals(pos) ? state : level.getBlockState(cursor);
+            if (endsColumn(carried)) {
+                break;
+            }
+            weights.add(CloudWeights.weight(carried));
+            if (isFixed(carried)) {
+                break;
+            }
+            cursor.move(0, 1, 0);
+        }
+        return CloudLoad.sinkCount(weights, columnLoad(level, base)) > 0;
+    }
+
+    static FallingBlockEntity fall(ServerLevel level, BlockPos pos, BlockState state, boolean sinking) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         CompoundTag data = blockEntity == null ? null : blockEntity.saveWithoutMetadata(level.registryAccess());
         if (blockEntity != null) {
@@ -211,6 +262,8 @@ public final class CloudGravity {
         falling.blockData = data;
         if (sinking) {
             falling.addTag(SINKING_TAG);
+        } else if (SliServerConfig.debrisDamage()) {
+            falling.setHurtsEntities(Debris.perBlock(CloudWeights.weight(state)), Debris.MAX_DAMAGE);
         }
         return falling;
     }

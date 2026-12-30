@@ -299,6 +299,50 @@ public final class CondenserGameTests {
                 .thenSucceed();
     }
 
+    @GameTestCase(template = "testkit/empty_25x8x25", batch = "sli.condenser_density_across_clouds", timeoutTicks = 600, skyAccess = true)
+    public static void densityAcrossClouds(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CloudLayout single = new CloudLayout(List.of(new CloudLayout.Cell(0, 0)));
+        Vec3 at = helper.absoluteVec(CLOUD);
+        CloudPlatformEntity dense = CloudPlatforms.spawn(level, UUID.randomUUID(), single, at.x, at.y, at.z);
+        CloudPlatforms.spawn(level, UUID.randomUUID(), single, at.x + 6.0, at.y, at.z);
+        BlockPos anchor = dense.anchor();
+        CloudCondenserBlockEntity condenser = condenser(level, anchor, density(), density(), density());
+        BlockPos start = anchor.east().above();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertValueEqual(3, dense.densityAt(new CloudLayout.Cell(0, 0)), "density on the first cloud"))
+                .thenExecute(() -> {
+                    level.setBlockAndUpdate(start.below(), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(start.east(5).below(), Blocks.STONE.defaultBlockState());
+                    for (int i : new int[] {0, 5, 1, 2, 3, 4}) {
+                        level.setBlockAndUpdate(start.east(i), Blocks.STONE.defaultBlockState());
+                    }
+                    for (int i = 1; i <= 4; i++) {
+                        level.setBlockAndUpdate(start.east(i).above(), Blocks.OBSIDIAN.defaultBlockState());
+                    }
+                })
+                .thenIdle(60)
+                .thenExecute(() -> {
+                    for (int i = 0; i <= 5; i++) {
+                        helper.assertTrue(level.getBlockState(start.east(i)).is(Blocks.STONE), "the platform fell while one cloud was dense, at " + i);
+                    }
+                    for (int i = 0; i < CloudCondenserBlockEntity.SLOTS; i++) {
+                        condenser.setItem(i, ItemStack.EMPTY);
+                    }
+                })
+                .thenWaitUntil(() -> helper.assertValueEqual(0, dense.densityAt(new CloudLayout.Cell(0, 0)), "density once the upgrades came out"))
+                .thenIdle(60)
+                .thenExecute(() -> {
+                    for (int i : new int[] {0, 5}) {
+                        helper.assertTrue(level.getBlockState(start.east(i)).is(Blocks.STONE), "too much of the platform fell, at " + i);
+                    }
+                    for (int i = 1; i <= 4; i++) {
+                        helper.assertFalse(level.getBlockState(start.east(i)).is(Blocks.STONE), "the overloaded span is still hanging at " + i);
+                    }
+                })
+                .thenSucceed();
+    }
+
     @GameTestCase(template = "wide_sky", batch = "sli.condenser_survives_dissolve", timeoutTicks = 600, skyAccess = true)
     public static void survivesDissolve(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
