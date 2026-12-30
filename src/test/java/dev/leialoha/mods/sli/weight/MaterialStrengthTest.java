@@ -35,11 +35,8 @@ class MaterialStrengthTest {
     }
 
     @Test
-    void debrisDamageGrowsWithHeightAndWeight() {
-        assertEquals(0, Debris.damage(1.0, 3));
-        assertEquals(0, Debris.damage(0.0, 20));
-        assertEquals(6, Debris.damage(9.0, 3));
-        assertEquals(24, Debris.damage(9.0, 12));
-        assertEquals(40, Debris.damage(100.0, 20));
+    void debrisDamageGrowsWithWeight() {
+        assertEquals(0.75F, Debris.perBlock(3));
+        assertEquals(3.0F, Debris.perBlock(12));
     }
 }

@@ -10,6 +10,7 @@ import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.platform.CloudGround;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -30,6 +31,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.jspecify.annotations.Nullable;
 
 @EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID)
 public final class CloudGravity {
@@ -131,7 +133,7 @@ public final class CloudGravity {
         }
         if (CloudGround.supports(level, pos)) {
             if (CloudWeights.weight(state) > blockLimit(level, pos)) {
-                fall(level, pos, state, true);
+                sink(level, pos, state);
             } else {
                 checkColumn(level, pos);
             }
@@ -205,7 +207,7 @@ public final class CloudGravity {
         }
         for (int i = 0; i < sinking; i++) {
             BlockPos pos = column.get(i);
-            FallingBlockEntity falling = fall(level, pos, level.getBlockState(pos), true);
+            FallingBlockEntity falling = sink(level, pos, level.getBlockState(pos));
             falling.setPos(falling.getX(), pos.getY() - sinking, falling.getZ());
         }
         for (int i = sinking; i < column.size(); i++) {
@@ -219,8 +221,7 @@ public final class CloudGravity {
 
     private static void shift(ServerLevel level, BlockPos from, BlockPos to) {
         BlockState state = level.getBlockState(from);
-        BlockEntity blockEntity = level.getBlockEntity(from);
-        CompoundTag data = blockEntity == null ? null : blockEntity.saveWithFullMetadata(level.registryAccess());
+        CompoundTag data = blockData(level, from);
         Islands.removeQuietly(level, from);
         Islands.restoreOne(level, new SavedIsland.Entry(BlockPos.ZERO, state, data), to);
     }
@@ -252,19 +253,43 @@ public final class CloudGravity {
         return CloudLoad.sinkCount(weights, columnLoad(level, base)) > 0;
     }
 
-    static FallingBlockEntity fall(ServerLevel level, BlockPos pos, BlockState state, boolean sinking) {
-        BlockEntity blockEntity = level.getBlockEntity(pos);
-        CompoundTag data = blockEntity == null ? null : blockEntity.saveWithoutMetadata(level.registryAccess());
-        if (blockEntity != null) {
-            level.removeBlockEntity(pos);
+    static void collapse(ServerLevel level, List<BlockPos> positions) {
+        List<BlockPos> upwards = new ArrayList<>(positions);
+        upwards.sort(Comparator.comparingInt(BlockPos::getY));
+        List<BlockState> states = new ArrayList<>(upwards.size());
+        List<CompoundTag> data = new ArrayList<>(upwards.size());
+        for (BlockPos pos : upwards) {
+            states.add(level.getBlockState(pos));
+            data.add(blockData(level, pos));
         }
+        for (BlockPos pos : upwards) {
+            Islands.removeQuietly(level, pos);
+        }
+        for (int i = 0; i < upwards.size(); i++) {
+            FallingBlockEntity falling = FallingBlockEntity.fall(level, upwards.get(i), states.get(i));
+            falling.blockData = data.get(i);
+            if (SliServerConfig.debrisDamage()) {
+                falling.setHurtsEntities(Debris.perBlock(CloudWeights.weight(states.get(i))), Debris.MAX_DAMAGE);
+            }
+        }
+        for (int i = 0; i < upwards.size(); i++) {
+            BlockPos pos = upwards.get(i);
+            level.getBlockState(pos).updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
+            level.updateNeighborsAt(pos, states.get(i).getBlock());
+        }
+    }
+
+    private static FallingBlockEntity sink(ServerLevel level, BlockPos pos, BlockState state) {
+        CompoundTag data = blockData(level, pos);
+        level.removeBlockEntity(pos);
         FallingBlockEntity falling = FallingBlockEntity.fall(level, pos, state);
         falling.blockData = data;
-        if (sinking) {
-            falling.addTag(SINKING_TAG);
-        } else if (SliServerConfig.debrisDamage()) {
-            falling.setHurtsEntities(Debris.perBlock(CloudWeights.weight(state)), Debris.MAX_DAMAGE);
-        }
+        falling.addTag(SINKING_TAG);
         return falling;
+    }
+
+    private static @Nullable CompoundTag blockData(ServerLevel level, BlockPos pos) {
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        return blockEntity == null ? null : blockEntity.saveWithFullMetadata(level.registryAccess());
     }
 }

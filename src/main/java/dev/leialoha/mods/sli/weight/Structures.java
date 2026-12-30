@@ -25,7 +25,6 @@ public final class Structures {
     private static final int CHANGES_PER_PASS = 16384;
     private static final int STAGES = 10;
     private static final int STRAIN_PERCENT = 80;
-    private static final int MAX_PIECE = 4096;
     private static final int MAX_CRACKED = 64;
 
     private static final Map<ServerLevel, LinkedHashSet<BlockPos>> CHANGED = new IdentityHashMap<>();
@@ -236,13 +235,6 @@ public final class Structures {
     }
 
     private static void drop(ServerLevel level, Set<BlockPos> group) {
-        List<BlockPos> piece = group.stream().filter(pos -> CloudGravity.canDrop(level, pos)).toList();
-        if (piece.size() == 1) {
-            CloudGravity.fall(level, piece.getFirst(), level.getBlockState(piece.getFirst()), false);
-            return;
-        }
-        for (int i = 0; i < piece.size(); i += MAX_PIECE) {
-            FallingPieces.launch(level, piece.subList(i, Math.min(piece.size(), i + MAX_PIECE)));
-        }
+        CloudGravity.collapse(level, group.stream().filter(pos -> CloudGravity.canDrop(level, pos)).toList());
     }
 }

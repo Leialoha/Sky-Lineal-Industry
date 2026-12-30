@@ -8,7 +8,6 @@ import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.registry.SliBlocks;
-import dev.leialoha.mods.sli.weight.FallingPieces;
 import dev.leialoha.mods.sli.weight.PlacementPreview;
 import dev.leialoha.mods.sli.weight.PreviewRequest;
 import dev.leialoha.mods.sli.weight.PreviewResult;
@@ -16,9 +15,12 @@ import dev.leialoha.mods.sli.weight.Structures;
 import dev.silentsean.mod.testkit.GameTestCase;
 import dev.silentsean.mod.testkit.GameTests;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -735,7 +737,7 @@ public final class OverhangGameTests {
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void pieceFallsWithItsScaffolding(GameTestHelper helper) {
+    public static void collapseWithItsScaffolding(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         spawn(helper, UUID.randomUUID(), ORIGIN);
         BlockPos foot = helper.absolutePos(new BlockPos(7, 1, 2));
@@ -761,19 +763,17 @@ public final class OverhangGameTests {
                 .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(middle).isAir(), "the platform never fell"))
                 .thenWaitUntil(() -> helper.assertTrue(falling(helper).isEmpty(), "the platform is still falling"))
                 .thenExecute(() -> {
-                    int landed = 1;
-                    while (landed < 7 && !level.getBlockState(middle.below(landed)).is(Blocks.STONE_BRICKS)) {
-                        landed++;
-                    }
                     for (BlockPos pos : platform) {
-                        helper.assertTrue(level.getBlockState(pos.below(landed)).is(Blocks.STONE_BRICKS), "the platform lost its shape at " + helper.relativePos(pos.below(landed)));
+                        if (!pos.equals(middle)) {
+                            helper.assertTrue(level.getBlockState(pos.below(7)).is(Blocks.STONE_BRICKS), "a brick did not fall to the floor at " + helper.relativePos(pos.below(7)));
+                        }
                     }
                 })
                 .thenSucceed();
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void pieceCatchesOnPost(GameTestHelper helper) {
+    public static void collapseLeavesOneBlockOnPost(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         spawn(helper, UUID.randomUUID(), ORIGIN);
         BlockPos start = helper.absolutePos(new BlockPos(5, 14, 2));
@@ -790,19 +790,21 @@ public final class OverhangGameTests {
                 .thenIdle(SETTLE_TICKS)
                 .thenExecute(() -> supports.forEach(pos -> level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState())))
                 .thenIdle(5)
-                .thenExecute(() -> helper.assertValueEqual(5, falling(helper).size(), "blocks falling together"))
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.DIRT), "the end past the reach did not break off"))
+                .thenExecute(() -> helper.assertValueEqual(5, falling(helper).size(), "falling blocks"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.DIRT), "the far end has not landed"))
+                .thenWaitUntil(() -> helper.assertTrue(falling(helper).isEmpty(), "blocks are still falling"))
                 .thenExecute(() -> {
                     assertStands(helper, caught);
                     for (int i = 1; i <= 4; i++) {
-                        assertFell(helper, caught.east(i));
+                        helper.assertTrue(level.getBlockState(caught.east(i)).isAir(), "the post held up a block beside it at " + i);
+                        helper.assertTrue(level.getBlockState(floor.west(4 - i)).is(Blocks.DIRT), "a block did not reach the floor at " + i);
                     }
                 })
                 .thenSucceed();
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void pieceCarriesItsStack(GameTestHelper helper) {
+    public static void collapseKeepsStacksInOrder(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         spawn(helper, UUID.randomUUID(), ORIGIN);
         BlockPos start = helper.absolutePos(new BlockPos(6, 9, 2));
@@ -813,7 +815,7 @@ public final class OverhangGameTests {
         BlockPos floor = helper.absolutePos(new BlockPos(6, 1, 2));
         level.setBlockAndUpdate(start.below(), Blocks.AIR.defaultBlockState());
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.STONE), "the piece has not landed"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.STONE) && falling(helper).isEmpty(), "the blocks have not landed"))
                 .thenExecute(() -> {
                     helper.assertTrue(level.getBlockState(floor.east()).is(Blocks.STONE), "the second stone did not land beside the first");
                     helper.assertTrue(level.getBlockState(floor.above()).is(Blocks.OAK_PLANKS), "the planks did not come along");
@@ -825,7 +827,7 @@ public final class OverhangGameTests {
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void pieceLandsOnCloud(GameTestHelper helper) {
+    public static void collapseLandsOnCloud(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos edge = edge(helper);
         BlockPos start = edge.above(6);
@@ -836,17 +838,21 @@ public final class OverhangGameTests {
         level.setBlockAndUpdate(start.east(2).below(), Blocks.AIR.defaultBlockState());
         helper.startSequence()
                 .thenWaitUntil(() -> assertStands(helper, edge))
+                .thenWaitUntil(() -> helper.assertTrue(falling(helper).isEmpty(), "blocks are still falling"))
                 .thenIdle(SETTLE_TICKS)
                 .thenExecute(() -> {
-                    for (int i = 0; i <= 2; i++) {
-                        helper.assertTrue(level.getBlockState(edge.east(i)).is(Blocks.STONE), "the piece did not form on the cloud at " + i);
+                    assertStands(helper, edge);
+                    int floor = helper.absolutePos(new BlockPos(0, 1, 0)).getY();
+                    for (int i = 1; i <= 2; i++) {
+                        assertFell(helper, edge.east(i));
+                        helper.assertTrue(level.getBlockState(edge.east(i).atY(floor)).is(Blocks.STONE), "a block did not fall past the cloud at " + i);
                     }
                 })
                 .thenSucceed();
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void pieceKeepsOccupiedSpots(GameTestHelper helper) {
+    public static void collapseKeepsOccupiedSpots(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         spawn(helper, UUID.randomUUID(), ORIGIN);
         BlockPos start = helper.absolutePos(new BlockPos(6, 12, 2));
@@ -857,7 +863,7 @@ public final class OverhangGameTests {
         buildPair(level, start);
         level.setBlockAndUpdate(start.below(), Blocks.AIR.defaultBlockState());
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(landing).is(Blocks.STONE), "the piece has not landed"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(landing).is(Blocks.STONE) && falling(helper).isEmpty(), "the blocks have not landed"))
                 .thenExecute(() -> {
                     helper.assertTrue(level.getBlockState(landing.east()).is(Blocks.TORCH), "the torch was replaced");
                     helper.assertTrue(items(helper).stream().anyMatch(item -> item.getItem().is(Items.STONE)), "the stone for the occupied spot did not drop");
@@ -865,8 +871,33 @@ public final class OverhangGameTests {
                 .thenSucceed();
     }
 
+    @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
+    public static void collapseDropsChestWithContents(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        spawn(helper, UUID.randomUUID(), ORIGIN);
+        BlockPos start = helper.absolutePos(new BlockPos(6, 12, 2));
+        BlockPos torch = start.east().below(5);
+        level.setBlockAndUpdate(torch.below(), Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(torch, Blocks.TORCH.defaultBlockState());
+        level.setBlockAndUpdate(start.below(), Blocks.BARRIER.defaultBlockState());
+        level.setBlockAndUpdate(start, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(start.east().below(), Blocks.BARRIER.defaultBlockState());
+        level.setBlockAndUpdate(start.east(), Blocks.CHEST.defaultBlockState());
+        ((ChestBlockEntity) level.getBlockEntity(start.east())).setItem(4, new ItemStack(Items.DIAMOND, 7));
+        level.setBlockAndUpdate(start.east().below(), Blocks.AIR.defaultBlockState());
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(items(helper).stream().anyMatch(item -> item.getItem().is(Items.CHEST)), "the chest has not dropped"))
+                .thenExecute(() -> {
+                    ItemStack chest = items(helper).stream().map(ItemEntity::getItem).filter(item -> item.is(Items.CHEST)).findFirst().orElseThrow();
+                    helper.assertTrue(chest.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream()
+                            .anyMatch(item -> item.is(Items.DIAMOND) && item.getCount() == 7), "the dropped chest lost its contents");
+                    helper.assertTrue(level.getBlockState(torch).is(Blocks.TORCH), "the torch was replaced");
+                })
+                .thenSucceed();
+    }
+
     @GameTestCase(template = TEMPLATE, timeoutTicks = 300)
-    public static void pieceSurvivesReload(GameTestHelper helper) {
+    public static void collapseSurvivesReload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         spawn(helper, UUID.randomUUID(), ORIGIN);
         BlockPos start = helper.absolutePos(new BlockPos(6, 15, 2));
@@ -879,29 +910,27 @@ public final class OverhangGameTests {
         helper.startSequence()
                 .thenIdle(8)
                 .thenExecute(() -> {
-                    List<FallingBlockEntity> members = falling(helper);
+                    List<FallingBlockEntity> members = new ArrayList<>(falling(helper));
+                    members.sort(Comparator.comparingDouble(FallingBlockEntity::getY));
                     helper.assertValueEqual(3, members.size(), "falling blocks before the reload");
                     for (FallingBlockEntity member : members) {
-                        helper.assertTrue(FallingPieces.isMember(member), "a block is falling on its own");
                         TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
                         member.save(output);
                         saved.add(output.buildResult());
                         member.discard();
                     }
-                    load(level, saved.subList(0, 1));
+                    load(level, saved);
                 })
-                .thenIdle(5)
-                .thenExecute(() -> load(level, saved.subList(1, 3)))
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.STONE), "the piece has not landed"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(floor).is(Blocks.STONE) && falling(helper).isEmpty(), "the blocks have not landed"))
                 .thenExecute(() -> {
-                    helper.assertTrue(level.getBlockState(floor.east()).is(Blocks.STONE), "the piece came apart after the reload");
+                    helper.assertTrue(level.getBlockState(floor.east()).is(Blocks.STONE), "the second stone did not land after the reload");
                     helper.assertTrue(level.getBlockEntity(floor.above()) instanceof ChestBlockEntity chest && chest.getItem(0).getCount() == 2, "the chest lost its contents in the reload");
                 })
                 .thenSucceed();
     }
 
     @GameTestCase(template = TEMPLATE, timeoutTicks = 200)
-    public static void debrisHurtsUnderPiece(GameTestHelper helper) {
+    public static void debrisHurtsUnderCollapse(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(6, 14, 2));
         Pig pig = pigUnderDebris(helper, start);
@@ -928,7 +957,7 @@ public final class OverhangGameTests {
         buildPair(level, start);
         level.setBlockAndUpdate(start.below(), Blocks.AIR.defaultBlockState());
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(helper.absolutePos(new BlockPos(6, 2, 2))).is(Blocks.STONE), "the piece has not landed"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(helper.absolutePos(new BlockPos(6, 2, 2))).is(Blocks.STONE), "the blocks have not landed"))
                 .thenExecute(() -> {
                     SliServerConfig.DEBRIS_DAMAGE.set(true);
                     helper.assertFalse(pig.getLastDamageSource() != null && pig.getLastDamageSource().is(DamageTypes.FALLING_BLOCK), "debris hurt the pig with the switch off");
