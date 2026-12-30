@@ -42,8 +42,11 @@ import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -309,6 +312,24 @@ public final class WindGameTests {
                     helper.assertValueEqual(placed[0].platform().windlessTicks(), CloudPlatformEntity.OUTAGE_TICKS, "the countdown once the wind is back");
                 })
                 .thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void explosionsCanDestroyDrops(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        for (Block block : List.of(SliBlocks.BREEZE_TRANSFORMER.get(), SliBlocks.CLOUD_CONDENSER.get(), SliBlocks.COPPER_SKY_HOOK.get(),
+                SliBlocks.IRON_SKY_HOOK.get(), SliBlocks.DIAMOND_SKY_HOOK.get())) {
+            LootParams.Builder mined = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).withParameter(LootContextParams.TOOL, ItemStack.EMPTY);
+            helper.assertValueEqual(block.defaultBlockState().getDrops(mined).size(), 1, "drops from mining " + block);
+            int survived = 0;
+            for (int i = 0; i < 200; i++) {
+                LootParams.Builder blown = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                        .withParameter(LootContextParams.TOOL, ItemStack.EMPTY).withParameter(LootContextParams.EXPLOSION_RADIUS, 4.0F);
+                survived += block.defaultBlockState().getDrops(blown).size();
+            }
+            helper.assertTrue(survived > 10 && survived < 110, survived + " of 200 drops survived an explosion: " + block);
+        }
+        helper.succeed();
     }
 
     @GameTestCase(template = "wide_sky", batch = "sli.wind_cannot_pack", timeoutTicks = 600, skyAccess = true)
