@@ -142,6 +142,9 @@ public final class CloudCreation {
                 .filter(platform -> platform.owner().filter(owner::equals).isPresent())
                 .findFirst()
                 .orElse(null);
+        if (target != null) {
+            ReturnPoint.save(player);
+        }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WIND_CHARGE_THROW, SoundSource.PLAYERS, 1.0F, 0.8F);
         level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY(), player.getZ(), 20, 0.4, 0.1, 0.4, 0.05);
         SESSIONS.put(owner, new Session(owner, level, player.getY(), tookBottle, target));

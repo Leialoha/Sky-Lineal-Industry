@@ -3,9 +3,11 @@ package dev.leialoha.mods.sli.registry;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import com.mojang.serialization.Codec;
 import dev.leialoha.mods.sli.balloon.Balloons;
+import dev.leialoha.mods.sli.bottle.ReturnPoint;
 import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -26,6 +28,10 @@ public final class SliData {
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<List<DyeColor>>> BALLOONS = ATTACHMENTS.register("balloons",
             () -> AttachmentType.builder(() -> List.<DyeColor>of()).serialize(Balloons.CODEC, colors -> !colors.isEmpty()).copyOnDeath().build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Optional<ReturnPoint>>> RETURN_POINT = ATTACHMENTS.register("return_point",
+            () -> AttachmentType.builder(() -> Optional.<ReturnPoint>empty())
+                    .serialize(ReturnPoint.CODEC.xmap(Optional::of, Optional::orElseThrow), Optional::isPresent).copyOnDeath().build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlobalPos>> CABLE_START = COMPONENTS.registerComponentType("cable_start",
             builder -> builder.persistent(GlobalPos.CODEC).networkSynchronized(GlobalPos.STREAM_CODEC));

@@ -11,6 +11,7 @@ import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
+import dev.leialoha.mods.sli.bottle.ReturnPoint;
 import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.flight.SkyFlight;
 import net.minecraft.util.Mth;
@@ -41,6 +42,7 @@ import dev.leialoha.mods.sli.island.SavedIsland;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
@@ -65,6 +67,9 @@ import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -795,6 +800,45 @@ public final class SliGameTests {
                     cloud.discard();
                 })
                 .thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.travel_saves_return_point")
+    public static void travelSavesReturnPoint(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer builder = bottleUser(helper);
+        helper.assertTrue(launchFromBelow(builder), "the bottle refused to launch without a cloud");
+        helper.assertTrue(ReturnPoint.of(builder).isEmpty(), "building a first cloud saved a return point");
+
+        ServerPlayer player = bottleUser(helper);
+        CloudPlatformEntity cloud = ownCloud(helper, player);
+        player.setYRot(37.5F);
+        player.setXRot(-12.25F);
+        Optional<ReturnPoint> left = Optional.of(new ReturnPoint(level.dimension(), player.position(), 37.5F, -12.25F));
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch");
+        helper.assertValueEqual(ReturnPoint.of(player), left, "return point after a bottle launch");
+
+        player.setPos(player.getX(), player.getY() + 3.0, player.getZ());
+        player.setYRot(90.0F);
+        helper.assertFalse(launchFromBelow(player), "launched twice at once");
+        helper.assertValueEqual(ReturnPoint.of(player), left, "return point after a refused launch");
+
+        TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        player.saveWithoutId(output);
+        ServerPlayer loaded = helper.makeMockServerPlayerInLevel();
+        loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), output.buildResult()));
+        helper.assertValueEqual(ReturnPoint.of(loaded), left, "return point after a save and load");
+
+        ServerPlayer respawned = helper.makeMockServerPlayerInLevel();
+        respawned.restoreFrom(player, false);
+        helper.assertValueEqual(ReturnPoint.of(respawned), left, "return point after dying");
+
+        ServerPlayer jumper = bottleUser(helper);
+        CloudPlatformEntity jumperCloud = ownCloud(helper, jumper);
+        helper.assertTrue(CloudCreation.startWithoutBottle(jumper), "the boots launch was refused");
+        helper.assertValueEqual(ReturnPoint.of(jumper).map(ReturnPoint::position), Optional.of(jumper.position()), "return point after a boots launch");
+        cloud.discard();
+        jumperCloud.discard();
+        helper.succeed();
     }
 
     @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.travel_miss_boots_save", timeoutTicks = 200)
