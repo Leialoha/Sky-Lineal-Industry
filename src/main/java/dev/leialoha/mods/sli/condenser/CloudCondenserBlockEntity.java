@@ -5,8 +5,10 @@ import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import dev.leialoha.mods.sli.machine.SkyMachineMenu;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
@@ -33,6 +35,23 @@ public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
 
     public int budget() {
         return CloudCondensers.CELLS_PER_TIER * (1 + this.expansions());
+    }
+
+    public int windDemand() {
+        return CloudCondensers.BASE_WIND + this.expansions() + this.densities();
+    }
+
+    @Override
+    protected boolean operates(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos) && WindNetworks.supply(level, pos) == WindNetworks.Supply.POWERED;
+    }
+
+    @Override
+    protected int status() {
+        if (this.running()) {
+            return SkyMachineMenu.RUNNING;
+        }
+        return this.level != null && canRun(this.level, this.worldPosition) ? SkyMachineMenu.NO_WIND : SkyMachineMenu.STOPPED;
     }
 
     @Override

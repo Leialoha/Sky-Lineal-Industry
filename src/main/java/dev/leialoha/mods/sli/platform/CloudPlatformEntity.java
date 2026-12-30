@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.condenser.CloudGrowth;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -16,14 +18,18 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -44,6 +50,13 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private static final int FADE_TICKS = 1200;
     private static final int FADE_CHECK_TICKS = 20;
     private static final int LOAD_GRACE_TICKS = 40;
+    public static final int OUTAGE_TICKS = 20 * 60;
+    public static final int RETURN_TICKS = 20 * 60 * 5;
+    private static final int REFUSED_TICKS = 20 * 10;
+    private static final int WIND_CHECK_TICKS = 20;
+    private static final int COUNTDOWN_TICKS = 20 * 10;
+    private static final int SOFT_LANDING_TICKS = 20 * 30;
+    private static final double SOFT_LANDING_HEIGHT = 64.0;
     private static final EntityDataAccessor<Long> FORMED_AT =
             SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> FADING =
@@ -67,6 +80,9 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private int fadeTicks = -1;
     private Set<CloudLayout.Cell> fadeCells = Set.of();
     private int loadGrace;
+    private int windlessTicks = OUTAGE_TICKS;
+    private boolean warned;
+    private boolean toldRefused;
 
     public CloudPlatformEntity(EntityType<? extends CloudPlatformEntity> type, Level level) {
         super(type, level);
@@ -130,6 +146,10 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
 
     public int grown() {
         return this.grown;
+    }
+
+    public int familyDensity() {
+        return this.familyDensity;
     }
 
     public boolean isIsland() {
@@ -244,6 +264,91 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.claimsDirty = true;
     }
 
+    public void restoreDensity(int density) {
+        this.familyDensity = Math.max(0, density);
+        this.claimsDirty = true;
+    }
+
+    public void allowWithoutWind(int ticks) {
+        this.windlessTicks = ticks;
+        this.warned = false;
+    }
+
+    public int windlessTicks() {
+        return this.windlessTicks;
+    }
+
+    private void watchWind(ServerLevel level) {
+        if (this.owner == null || this.tickCount % WIND_CHECK_TICKS != 0 || !this.settled(level)) {
+            return;
+        }
+        CloudCondensers.Power power = CloudCondensers.power(this);
+        if (this.grown <= power.poweredBudget() && this.familyDensity <= power.poweredDensity()) {
+            if (this.warned) {
+                this.tellOwner(level, Component.translatable("sli.cloud.wind_back"), false);
+            }
+            this.warned = false;
+            this.toldRefused = false;
+            this.windlessTicks = OUTAGE_TICKS;
+            return;
+        }
+        if (power.unknown()) {
+            return;
+        }
+        if (!this.warned) {
+            this.warned = true;
+            this.tellOwner(level, Component.translatable("sli.cloud.no_wind", clock(this.windlessTicks)), false);
+        } else if (this.windlessTicks > 0 && this.windlessTicks <= COUNTDOWN_TICKS && !this.toldRefused) {
+            this.tellOwner(level, Component.translatable("sli.cloud.countdown", clock(this.windlessTicks)), true);
+        }
+        this.windlessTicks -= WIND_CHECK_TICKS;
+        if (this.windlessTicks < 0) {
+            this.packAway(level);
+        }
+    }
+
+    private void packAway(ServerLevel level) {
+        List<AABB> above = new ArrayList<>();
+        above.add(this.landingArea());
+        this.islands().forEach(island -> above.add(island.landingArea()));
+        CloudPlatforms.Outcome outcome = CloudPlatforms.dissolve(this, SliServerConfig.skyHeight(), () -> {
+            for (ServerPlayer player : level.players()) {
+                if (above.stream().anyMatch(area -> area.contains(player.position()))) {
+                    player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, SOFT_LANDING_TICKS, 0, false, false, true));
+                }
+            }
+            this.tellOwner(level, Component.translatable("sli.cloud.packed_away"), false);
+        });
+        if (!outcome.succeeded()) {
+            this.windlessTicks = REFUSED_TICKS;
+            if (!this.toldRefused) {
+                this.toldRefused = true;
+                this.tellOwner(level, Component.translatable("sli.cloud.cannot_pack", outcome.refusal()), false);
+            }
+        }
+    }
+
+    private AABB landingArea() {
+        return this.layoutBounds().inflate(CloudLayout.CELL_SIZE, 1.0, CloudLayout.CELL_SIZE).expandTowards(0.0, SOFT_LANDING_HEIGHT, 0.0);
+    }
+
+    private void tellOwner(ServerLevel level, Component message, boolean overlay) {
+        ServerPlayer player = this.owner == null ? null : level.getServer().getPlayerList().getPlayer(this.owner);
+        if (player == null) {
+            return;
+        }
+        if (overlay) {
+            player.sendOverlayMessage(message);
+        } else {
+            player.sendSystemMessage(message);
+        }
+    }
+
+    private static String clock(int ticks) {
+        int seconds = Math.max(0, ticks) / 20;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
     public boolean loading() {
         return this.loadGrace > 0;
     }
@@ -261,11 +366,12 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
             return;
         }
         CloudCondensers.Power power = CloudCondensers.power(this);
-        int limit = Math.min(power.budget(), CloudCondensers.maxGrowth(this));
+        int most = CloudCondensers.maxGrowth(this);
+        int limit = Math.min(power.budget(), most);
         if (this.grown > limit) {
             this.grown = limit;
             this.claimsDirty = true;
-        } else if (this.grown < limit && this.tickCount % CloudCondensers.GROWTH_TICKS == 0) {
+        } else if (this.grown < Math.min(power.poweredBudget(), most) && this.tickCount % CloudCondensers.GROWTH_TICKS == 0) {
             this.grown++;
             this.claimsDirty = true;
         }
@@ -296,8 +402,8 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         } else if (this.settled(level)) {
             CloudCondensers.Power power = CloudCondensers.power(this);
             this.grown = Math.min(this.grown, power.budget());
-            this.familyDensity = power.density();
-            next = CloudCondensers.claims(this, this.grown, power.density());
+            this.familyDensity = power.heldDensity(this.familyDensity);
+            next = CloudCondensers.claims(this, this.grown, this.familyDensity);
         } else {
             next = CloudCondensers.claims(this, this.grown, this.familyDensity);
         }
@@ -387,6 +493,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
             if (this.claimsDirty || this.tickCount % CLAIM_REFRESH_TICKS == 0) {
                 this.refreshClaims();
             }
+            this.watchWind(level);
         }
         this.placeParts();
     }
@@ -491,6 +598,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.parent = input.read("parent", UUIDUtil.CODEC).orElse(null);
         this.islandIndex = input.getIntOr("island", -1);
         this.parentAnchor = input.read("parent_anchor", BlockPos.CODEC).orElse(null);
+        this.windlessTicks = input.getIntOr("windless_ticks", RETURN_TICKS);
         this.loadGrace = LOAD_GRACE_TICKS;
         this.claimsDirty = true;
         this.applyClaims(this.entityData.get(CLAIMS));
@@ -502,6 +610,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         output.store("layout", CloudLayout.CODEC, this.root);
         output.putInt("grown", this.grown);
         output.putInt("family_density", this.familyDensity);
+        output.putInt("windless_ticks", this.windlessTicks);
         output.storeNullable("parent", UUIDUtil.CODEC, this.parent);
         output.putInt("island", this.islandIndex);
         output.storeNullable("parent_anchor", BlockPos.CODEC, this.parentAnchor);

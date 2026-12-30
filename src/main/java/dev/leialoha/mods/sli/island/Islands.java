@@ -1,7 +1,10 @@
 package dev.leialoha.mods.sli.island;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.machine.SkyMachineBlock;
 import dev.leialoha.mods.sli.platform.CloudLayout;
+import dev.leialoha.mods.sli.wind.BreezeTransformerBlock;
+import dev.leialoha.mods.sli.wind.BreezeTransformerItem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -115,7 +118,9 @@ public final class Islands {
     }
 
     public static void dropAsItem(ServerLevel level, SavedIsland.Entry entry, BlockPos pos) {
-        ItemStack stack = new ItemStack(entry.state().getBlock());
+        ItemStack stack = entry.state().getBlock() instanceof BreezeTransformerBlock
+                ? BreezeTransformerItem.stack(entry.state().getValue(SkyMachineBlock.RUNNING))
+                : new ItemStack(entry.state().getBlock());
         if (stack.isEmpty()) {
             return;
         }

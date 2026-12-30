@@ -45,9 +45,9 @@ public final class IslandJobs {
         return false;
     }
 
-    public static void startBreak(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, BlockPos anchor, List<BlockPos> blocks, @Nullable Runnable then) {
+    public static void startBreak(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, int density, BlockPos anchor, List<BlockPos> blocks, @Nullable Runnable then) {
         Random random = new Random(level.getRandom().nextLong());
-        JOBS.put(owner, new BreakJob(level, owner, platform, layout, grown, anchor, IslandSchedule.breakOrder(blocks, random), then));
+        JOBS.put(owner, new BreakJob(level, owner, platform, layout, grown, density, anchor, IslandSchedule.breakOrder(blocks, random), then));
     }
 
     public static void startBuild(ServerLevel level, UUID owner, BlockPos anchor, SavedIsland island) {
@@ -120,16 +120,18 @@ public final class IslandJobs {
         private final Entity platform;
         private final CloudLayout layout;
         private final int grown;
+        private final int density;
         private final BlockPos anchor;
         private final List<SavedIsland.Entry> removed = new ArrayList<>();
         private final Set<BlockPos> remaining;
         private final @Nullable Runnable then;
 
-        BreakJob(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, BlockPos anchor, List<BlockPos> order, @Nullable Runnable then) {
+        BreakJob(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, int density, BlockPos anchor, List<BlockPos> order, @Nullable Runnable then) {
             super(level, owner, order);
             this.platform = platform;
             this.layout = layout;
             this.grown = grown;
+            this.density = density;
             this.anchor = anchor;
             this.then = then;
             this.remaining = new HashSet<>(order);
@@ -151,7 +153,7 @@ public final class IslandJobs {
                 if (this.removed.isEmpty()) {
                     Islands.forget(this.level.getServer(), this.owner);
                 } else {
-                    Islands.save(this.level.getServer(), this.owner, new SavedIsland(this.layout, this.removed, this.grown));
+                    Islands.save(this.level.getServer(), this.owner, new SavedIsland(this.layout, this.removed, this.grown, this.density));
                 }
             } catch (IOException exception) {
                 SkyLinealIndustry.LOGGER.error("Could not rewrite the island of {}; the snapshot taken before dissolving is kept", this.owner, exception);

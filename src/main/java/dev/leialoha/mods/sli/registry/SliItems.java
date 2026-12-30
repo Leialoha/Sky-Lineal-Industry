@@ -2,6 +2,8 @@ package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.CloudArmor;
+import dev.leialoha.mods.sli.boots.CloudBootsItem;
+import dev.leialoha.mods.sli.wind.BreezeTransformerItem;
 import dev.leialoha.mods.sli.balloon.BalloonItem;
 import dev.leialoha.mods.sli.bottle.BottleRocketItem;
 import dev.leialoha.mods.sli.bottle.CloudInABottleItem;
@@ -30,8 +32,8 @@ public final class SliItems {
     public static final DeferredItem<CloudInABottleItem> CLOUD_IN_A_BOTTLE =
             ITEMS.registerItem("cloud_in_a_bottle", CloudInABottleItem::new, properties -> properties.stacksTo(16).craftRemainder(Items.GLASS_BOTTLE));
 
-    public static final DeferredItem<Item> CLOUD_BOOTS =
-            ITEMS.registerItem("cloud_boots", Item::new, properties -> properties.humanoidArmor(CloudArmor.MATERIAL, ArmorType.BOOTS));
+    public static final DeferredItem<CloudBootsItem> CLOUD_BOOTS =
+            ITEMS.registerItem("cloud_boots", CloudBootsItem::new, properties -> properties.humanoidArmor(CloudArmor.MATERIAL, ArmorType.BOOTS));
 
     public static final DeferredItem<HarnessItem> HARNESS =
             ITEMS.registerItem("harness", HarnessItem::new, properties -> properties.stacksTo(1).equippable(EquipmentSlot.CHEST));
@@ -43,6 +45,8 @@ public final class SliItems {
     public static final DeferredItem<BlockItem> IRON_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.IRON_SKY_HOOK);
     public static final DeferredItem<BlockItem> DIAMOND_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.DIAMOND_SKY_HOOK);
     public static final DeferredItem<BlockItem> CLOUD_CONDENSER = ITEMS.registerSimpleBlockItem(SliBlocks.CLOUD_CONDENSER);
+    public static final DeferredItem<BreezeTransformerItem> BREEZE_TRANSFORMER = ITEMS.registerItem("breeze_transformer",
+            properties -> new BreezeTransformerItem(SliBlocks.BREEZE_TRANSFORMER.get(), properties), properties -> properties.useBlockDescriptionPrefix());
     public static final DeferredItem<Item> CLOUD_EXPANSION =
             ITEMS.registerItem("cloud_expansion_upgrade", Item::new, properties -> properties.stacksTo(16));
     public static final DeferredItem<Item> CLOUD_DENSITY =
@@ -74,6 +78,8 @@ public final class SliItems {
             event.accept(TETHERING_CABLE.get());
             event.accept(ROPE.get());
             BALLOONS.values().forEach(balloon -> event.accept(balloon.get()));
+            event.accept(BreezeTransformerItem.stack(false));
+            event.accept(BreezeTransformerItem.stack(true));
             event.accept(CLOUD_CONDENSER.get());
             event.accept(CLOUD_EXPANSION.get());
             event.accept(CLOUD_DENSITY.get());

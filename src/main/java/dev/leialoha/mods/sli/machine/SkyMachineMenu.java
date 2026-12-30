@@ -14,6 +14,9 @@ import net.minecraft.world.item.ItemStack;
 
 public final class SkyMachineMenu extends AbstractContainerMenu {
     public static final int DATA_COUNT = 3;
+    public static final int STOPPED = 0;
+    public static final int RUNNING = 1;
+    public static final int NO_WIND = 2;
     public static final int SLOT_Y = 20;
     private final Container machine;
     private final ContainerData data;
@@ -72,7 +75,11 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
     }
 
     public boolean running() {
-        return this.data.get(0) != 0;
+        return this.data.get(0) == RUNNING;
+    }
+
+    public boolean noWind() {
+        return this.data.get(0) == NO_WIND;
     }
 
     public int primaryStat() {

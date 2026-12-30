@@ -7,6 +7,8 @@ import dev.leialoha.mods.sli.hook.SkyHookBlock;
 import dev.leialoha.mods.sli.hook.SkyHookBlockEntity;
 import dev.leialoha.mods.sli.hook.SkyHookTier;
 import dev.leialoha.mods.sli.machine.SkyMachineMenu;
+import dev.leialoha.mods.sli.wind.BreezeTransformerBlock;
+import dev.leialoha.mods.sli.wind.BreezeTransformerBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
@@ -60,6 +62,16 @@ public final class SliBlocks {
     public static final DeferredHolder<MenuType<?>, MenuType<SkyMachineMenu>> CLOUD_CONDENSER_MENU = MENUS.register("cloud_condenser",
             () -> new MenuType<>((id, inventory) -> SkyMachineMenu.client(SliBlocks.CLOUD_CONDENSER_MENU.get(), id, inventory,
                     CloudCondenserBlockEntity.SLOTS, CloudCondenserBlockEntity::accepts), FeatureFlags.VANILLA_SET));
+
+    public static final DeferredBlock<BreezeTransformerBlock> BREEZE_TRANSFORMER = BLOCKS.registerBlock("breeze_transformer", BreezeTransformerBlock::new,
+            properties -> properties.mapColor(MapColor.COLOR_ORANGE).strength(3.0F, 6.0F).requiresCorrectToolForDrops().sound(COPPER_SOUND).noOcclusion());
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BreezeTransformerBlockEntity>> BREEZE_TRANSFORMER_ENTITY = BLOCK_ENTITIES.register("breeze_transformer",
+            () -> new BlockEntityType<>(BreezeTransformerBlockEntity::new, BREEZE_TRANSFORMER.get()));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<SkyMachineMenu>> BREEZE_TRANSFORMER_MENU = MENUS.register("breeze_transformer",
+            () -> new MenuType<>((id, inventory) -> SkyMachineMenu.client(SliBlocks.BREEZE_TRANSFORMER_MENU.get(), id, inventory,
+                    BreezeTransformerBlockEntity.SLOTS, BreezeTransformerBlockEntity::accepts), FeatureFlags.VANILLA_SET));
 
     private SliBlocks() {
     }

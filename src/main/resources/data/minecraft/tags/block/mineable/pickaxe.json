@@ -1,5 +1,6 @@
 {
   "values": [
+    "sli:breeze_transformer",
     "sli:cloud_condenser",
     "sli:copper_sky_hook",
     "sli:iron_sky_hook",

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "C": "minecraft:copper_ingot",
+    "X": "sli:cloud_in_a_bottle"
+  },
+  "pattern": [
+    "CBC",
+    "BXB",
+    "CBC"
+  ],
+  "result": {
+    "id": "sli:breeze_transformer"
+  }
+}

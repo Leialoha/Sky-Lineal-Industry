@@ -34,7 +34,7 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
         @Override
         public int get(int index) {
             return switch (index) {
-                case 0 -> SkyMachineBlockEntity.this.getBlockState().getValue(SkyMachineBlock.RUNNING) ? 1 : 0;
+                case 0 -> SkyMachineBlockEntity.this.status();
                 case 1 -> SkyMachineBlockEntity.this.primaryStat();
                 default -> SkyMachineBlockEntity.this.secondaryStat();
             };
@@ -60,6 +60,17 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
     public static boolean canRun(Level level, BlockPos pos) {
         return pos.getY() >= SliServerConfig.skyHeight()
                 && level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY() + 1;
+    }
+
+    protected boolean operates(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos);
+    }
+
+    protected int status() {
+        return this.running() ? SkyMachineMenu.RUNNING : SkyMachineMenu.STOPPED;
+    }
+
+    protected void work(ServerLevel level, BlockPos pos) {
     }
 
     protected abstract MachineRegistry registry();
@@ -90,7 +101,8 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
         if (level.getGameTime() % CHECK_TICKS != Math.floorMod(pos.asLong(), CHECK_TICKS)) {
             return;
         }
-        boolean running = canRun(level, pos);
+        this.work(level, pos);
+        boolean running = this.operates(level, pos);
         if (running != state.getValue(SkyMachineBlock.RUNNING)) {
             level.setBlock(pos, state.setValue(SkyMachineBlock.RUNNING, running), 3);
             this.registry().changed(level, pos);

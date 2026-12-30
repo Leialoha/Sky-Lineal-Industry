@@ -65,7 +65,17 @@ public final class CondenserGameTests {
         return CloudPlatforms.spawn(helper.getLevel(), owner, new CloudLayout(List.of(new CloudLayout.Cell(0, 0))), at.x, at.y, at.z);
     }
 
+    static void transformer(ServerLevel level, BlockPos pos) {
+        level.setBlockAndUpdate(pos, SliBlocks.BREEZE_TRANSFORMER.get().defaultBlockState().setValue(SkyMachineBlock.RUNNING, true));
+    }
+
     private static CloudCondenserBlockEntity condenser(ServerLevel level, BlockPos pos, ItemStack... upgrades) {
+        CloudCondenserBlockEntity condenser = windless(level, pos, upgrades);
+        transformer(level, pos.south());
+        return condenser;
+    }
+
+    static CloudCondenserBlockEntity windless(ServerLevel level, BlockPos pos, ItemStack... upgrades) {
         level.setBlockAndUpdate(pos, SliBlocks.CLOUD_CONDENSER.get().defaultBlockState());
         CloudCondenserBlockEntity condenser = (CloudCondenserBlockEntity) level.getBlockEntity(pos);
         for (int i = 0; i < upgrades.length; i++) {
@@ -422,9 +432,17 @@ public final class CondenserGameTests {
         BlockPos anchor = platform.anchor();
         for (int i = 0; i < count; i++) {
             BlockPos pos = anchor.offset(i % 4 - 2, 0, i / 4 - 2);
-            condenser(level, pos, expansion(), expansion());
+            windless(level, pos, expansion(), expansion());
             placed.add(pos);
         }
+        Set<BlockPos> around = new java.util.LinkedHashSet<>();
+        for (BlockPos pos : placed) {
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                around.add(pos.relative(side));
+            }
+        }
+        around.removeAll(placed);
+        around.stream().limit((count + 1) / 2).forEach(pos -> transformer(level, pos));
         return placed;
     }
 
@@ -583,6 +601,11 @@ public final class CondenserGameTests {
                 glass, bottle, glass,
                 copper, new ItemStack(Items.CAULDRON), copper,
                 glass, bottle, glass)));
+        ItemStack bars = new ItemStack(Items.IRON_BARS);
+        assertCrafts(helper, level, "breeze_transformer", CraftingInput.of(3, 3, List.of(
+                copper, bars, copper,
+                bars, bottle, bars,
+                copper, bars, copper)));
         assertCrafts(helper, level, "cloud_expansion_upgrade", CraftingInput.of(3, 3, List.of(
                 ItemStack.EMPTY, string, ItemStack.EMPTY,
                 string, bottle, string,

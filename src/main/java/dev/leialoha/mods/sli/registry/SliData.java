@@ -3,6 +3,7 @@ package dev.leialoha.mods.sli.registry;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import com.mojang.serialization.Codec;
 import dev.leialoha.mods.sli.balloon.Balloons;
+import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.bottle.ReturnPoint;
 import dev.leialoha.mods.sli.hook.Clip;
 import dev.leialoha.mods.sli.hook.Harness;
@@ -38,6 +39,9 @@ public final class SliData {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> ROPES = COMPONENTS.registerComponentType("ropes",
             builder -> builder.persistent(Codec.intRange(0, Harness.MAX_ROPES)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> WIND_CHARGE = COMPONENTS.registerComponentType("wind_charge",
+            builder -> builder.persistent(Codec.intRange(0, CloudBoots.MAX_CHARGE)).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     private SliData() {
     }

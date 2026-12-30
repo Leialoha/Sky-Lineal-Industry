@@ -7,6 +7,7 @@ import dev.leialoha.mods.sli.platform.CloudClaims;
 import dev.leialoha.mods.sli.platform.CloudHoles;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.wind.WindNetworks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,6 +27,7 @@ public final class CloudCondensers {
     public static final int CELLS_PER_TIER = 20;
     public static final int MAX_EXPANSIONS = 2;
     public static final int MAX_DENSITY = 3;
+    public static final int BASE_WIND = 2;
     public static final int DENSITY_LIMIT_STEP = 4;
     public static final int DENSITY_LOAD_STEP = 32;
     private static final UUID NO_OWNER = new UUID(0L, 0L);
@@ -35,6 +37,9 @@ public final class CloudCondensers {
     }
 
     private static void changed(Level level, BlockPos pos) {
+        if (level instanceof ServerLevel serverLevel) {
+            WindNetworks.invalidate(serverLevel);
+        }
         for (CloudPlatformEntity platform : level.getEntitiesOfClass(CloudPlatformEntity.class, around(pos))) {
             platform.markClaimsDirty();
         }
@@ -72,6 +77,9 @@ public final class CloudCondensers {
         family.addAll(main.islands());
         int budget = 0;
         int density = 0;
+        int poweredBudget = 0;
+        int poweredDensity = 0;
+        boolean unknown = false;
         for (BlockPos pos : REGISTRY.loaded(level)) {
             if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof CloudCondenserBlockEntity condenser)
                     || !SkyMachineBlockEntity.canRun(level, pos)
@@ -80,8 +88,14 @@ public final class CloudCondensers {
             }
             budget += condenser.budget();
             density = Math.max(density, condenser.densities());
+            WindNetworks.Supply supply = level instanceof ServerLevel serverLevel ? WindNetworks.supply(serverLevel, pos) : WindNetworks.Supply.UNKNOWN;
+            if (supply == WindNetworks.Supply.POWERED) {
+                poweredBudget += condenser.budget();
+                poweredDensity = Math.max(poweredDensity, condenser.densities());
+            }
+            unknown |= supply == WindNetworks.Supply.UNKNOWN;
         }
-        return new Power(budget, density);
+        return new Power(budget, density, poweredBudget, poweredDensity, unknown);
     }
 
     public static List<CloudLayout.Cell> sequence(CloudPlatformEntity platform) {
@@ -153,6 +167,9 @@ public final class CloudCondensers {
         return footprints;
     }
 
-    public record Power(int budget, int density) {
+    public record Power(int budget, int density, int poweredBudget, int poweredDensity, boolean unknown) {
+        public int heldDensity(int current) {
+            return Math.max(this.poweredDensity, Math.min(current, this.density));
+        }
     }
 }

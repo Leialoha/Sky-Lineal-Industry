@@ -4,7 +4,9 @@ import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
 import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.platform.CloudSupport;
+import dev.leialoha.mods.sli.registry.SliData;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.wind.WindNetworks;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -30,6 +32,10 @@ public final class CloudBoots {
     public static final int CHARGE_LATENCY = 5;
     public static final float SAVE_COST = 0.25F;
     public static final int JUMP_COST = 1;
+    public static final int MAX_CHARGE = 100;
+    public static final int LAUNCH_CHARGE = 5;
+    public static final int SAVE_CHARGE = 25;
+    private static final int CHARGING_TICKS = 20;
 
     private static final Map<UUID, Boolean> FROM_A_CLOUD = new HashMap<>();
     private static final Map<UUID, Long> CHARGES = new HashMap<>();
@@ -71,6 +77,36 @@ public final class CloudBoots {
         return Mth.ceil(boots.getMaxDamage() * SAVE_COST);
     }
 
+    public static int charge(ItemStack boots) {
+        return Math.clamp(boots.getOrDefault(SliData.WIND_CHARGE.get(), 0), 0, MAX_CHARGE);
+    }
+
+    public static boolean addCharge(ItemStack boots, int amount) {
+        int before = charge(boots);
+        int after = Math.min(MAX_CHARGE, before + Math.max(0, amount));
+        if (after == before) {
+            return false;
+        }
+        boots.set(SliData.WIND_CHARGE.get(), after);
+        return true;
+    }
+
+    private static void spend(ServerPlayer player, int wind, int durability) {
+        ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
+        int charge = charge(boots);
+        if (charge < wind) {
+            boots.hurtAndBreak(durability, player, EquipmentSlot.FEET);
+        } else if (!player.hasInfiniteMaterials()) {
+            boots.set(SliData.WIND_CHARGE.get(), charge - wind);
+        }
+    }
+
+    private static void chargeFromHook(ServerPlayer player) {
+        if (player.level().getGameTime() % CHARGING_TICKS == 0 && wearing(player) && SkyHooks.clipped(player)) {
+            addCharge(player.getItemBySlot(EquipmentSlot.FEET), WindNetworks.network(player.level(), SkyHooks.clip(player).hook()).spare());
+        }
+    }
+
     public static void chargeStart(ServerPlayer player) {
         if (wearing(player) && canLaunchFrom(player)) {
             CHARGES.put(player.getUUID(), player.level().getGameTime());
@@ -85,13 +121,14 @@ public final class CloudBoots {
         if (!CloudCreation.startWithoutBottle(player)) {
             return false;
         }
-        player.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(JUMP_COST, player, EquipmentSlot.FEET);
+        spend(player, LAUNCH_CHARGE, JUMP_COST);
         return true;
     }
 
     @SubscribeEvent
     static void onServerTick(ServerTickEvent.Post event) {
         for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+            chargeFromHook(player);
             boolean onCloud = CloudSupport.isSupported(player);
             if (onCloud || player.onGround() || player.isInWater() || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()) {
                 boolean fromACloud = onCloud || SkyHooks.clipped(player)
@@ -117,8 +154,7 @@ public final class CloudBoots {
         CloudCreation.windBurst(player);
         player.resetFallDistance();
         FROM_A_CLOUD.put(player.getUUID(), false);
-        ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
-        boots.hurtAndBreak(saveCost(boots), player, EquipmentSlot.FEET);
+        spend(player, SAVE_CHARGE, saveCost(player.getItemBySlot(EquipmentSlot.FEET)));
     }
 
     @SubscribeEvent

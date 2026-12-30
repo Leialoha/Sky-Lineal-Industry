@@ -2,6 +2,7 @@ package dev.leialoha.mods.sli.platform;
 
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -69,6 +71,8 @@ public final class CloudPlatforms {
         CloudPlatformEntity platform = spawn(level, owner, layout, x, y, z);
         saved.ifPresent(island -> {
             platform.restoreGrowth(island.grown());
+            platform.restoreDensity(island.density());
+            platform.allowWithoutWind(CloudPlatformEntity.RETURN_TICKS);
             platform.syncIslands();
         });
         if (saved.isEmpty()) {
@@ -112,14 +116,14 @@ public final class CloudPlatforms {
         if (Islands.hasSaved(level.getServer(), owner.get())) {
             return Outcome.failed(Problem.ALREADY_SAVED, null);
         }
-        SavedIsland island = Islands.snapshot(level, platform.rootLayout(), anchor, capture.blocks()).withGrown(platform.grown());
+        SavedIsland island = Islands.snapshot(level, platform.rootLayout(), anchor, capture.blocks()).withGrowth(platform.grown(), platform.familyDensity());
         try {
             Islands.save(level.getServer(), owner.get(), island);
         } catch (IOException exception) {
             SkyLinealIndustry.LOGGER.error("Could not save the island of {}", owner.get(), exception);
             return Outcome.failed(Problem.UNWRITABLE, null);
         }
-        IslandJobs.startBreak(level, owner.get(), platform, platform.rootLayout(), platform.grown(), anchor, capture.blocks(), then);
+        IslandJobs.startBreak(level, owner.get(), platform, platform.rootLayout(), platform.grown(), platform.familyDensity(), anchor, capture.blocks(), then);
         return Outcome.succeeded(platform, capture.blocks().size());
     }
 
@@ -175,6 +179,22 @@ public final class CloudPlatforms {
 
         public boolean succeeded() {
             return this.problem == Problem.NONE;
+        }
+
+        public Component refusal() {
+            String where = this.at == null ? "" : this.at.toShortString();
+            return switch (this.problem) {
+                case GROUND -> Component.translatable("sli.island.refused.ground", where, SliServerConfig.skyHeight());
+                case TOO_FAR -> Component.translatable("sli.island.refused.too_far", where, IslandCapture.MAX_DISTANCE);
+                case TOO_LARGE -> Component.translatable("sli.island.refused.too_large", IslandCapture.MAX_BLOCKS);
+                case UNLOADED -> Component.translatable("sli.island.refused.unloaded", where);
+                case ALREADY_SAVED -> Component.translatable("sli.island.refused.already_saved");
+                case BUSY -> Component.translatable("sli.island.refused.busy");
+                case UNWRITABLE -> Component.translatable("sli.island.refused.unwritable");
+                case UNREADABLE -> Component.translatable("sli.island.refused.unreadable");
+                case OBSTRUCTED -> Component.translatable("sli.island.refused.obstructed", where);
+                case NONE -> Component.empty();
+            };
         }
     }
 }

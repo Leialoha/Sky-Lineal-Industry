@@ -53,7 +53,7 @@ public final class SkyMachineScreen extends AbstractContainerScreen<SkyMachineMe
     protected void extractLabels(GuiGraphicsExtractor graphics, int xm, int ym) {
         super.extractLabels(graphics, xm, ym);
     //?}
-        Component status = Component.translatable(this.menu.running() ? "sli.machine.running" : "sli.machine.stopped");
+        Component status = Component.translatable(this.menu.running() ? "sli.machine.running" : this.menu.noWind() ? "sli.machine.no_wind" : "sli.machine.stopped");
         graphics.text(this.font, status, this.imageWidth - 8 - this.font.width(status), this.titleLabelY, this.menu.running() ? RUNNING_COLOR : STOPPED_COLOR, false);
         Component stats = Component.translatable(this.stats, this.menu.primaryStat(), this.menu.secondaryStat());
         graphics.text(this.font, stats, this.imageWidth - 8 - this.font.width(stats), this.inventoryLabelY, TEXT_COLOR, false);
