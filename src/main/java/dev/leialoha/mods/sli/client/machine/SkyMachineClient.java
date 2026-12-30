@@ -28,6 +28,7 @@ public final class SkyMachineClient {
     static {
         SCREENS.registerScreen(SliBlocks.CLOUD_CONDENSER_MENU, (SkyMachineMenu menu, Inventory inventory, Component title) -> new SkyMachineScreen(menu, inventory, title, "cloud_condenser"));
         SCREENS.registerScreen(SliBlocks.BREEZE_TRANSFORMER_MENU, (SkyMachineMenu menu, Inventory inventory, Component title) -> new SkyMachineScreen(menu, inventory, title, "breeze_transformer"));
+        SCREENS.registerScreen(SliBlocks.CHANNELED_WINDS_MENU, ChanneledWindsScreen::new);
         BLOCK_ENTITY_RENDERERS.registerRenderer(SliBlocks.BREEZE_TRANSFORMER_ENTITY, BreezeTransformerRenderer::new);
         BLOCK_ENTITY_RENDERERS.registerRenderer(SliBlocks.CLOUD_CONDENSER_ENTITY, context -> new SkyMachineRenderer<>(context, "cloud_condenser"));
     }
@@ -41,6 +42,7 @@ public final class SkyMachineClient {
     static void onRegisterScreens(RegisterMenuScreensEvent event) {
         event.register(SliBlocks.CLOUD_CONDENSER_MENU.get(), (SkyMachineMenu menu, Inventory inventory, Component title) -> new SkyMachineScreen(menu, inventory, title, "cloud_condenser"));
         event.register(SliBlocks.BREEZE_TRANSFORMER_MENU.get(), (SkyMachineMenu menu, Inventory inventory, Component title) -> new SkyMachineScreen(menu, inventory, title, "breeze_transformer"));
+        event.register(SliBlocks.CHANNELED_WINDS_MENU.get(), ChanneledWindsScreen::new);
     }
 
     @SubscribeEvent

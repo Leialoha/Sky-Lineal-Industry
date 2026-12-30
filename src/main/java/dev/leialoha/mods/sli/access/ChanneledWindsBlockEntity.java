@@ -1,0 +1,95 @@
+package dev.leialoha.mods.sli.access;
+
+import dev.leialoha.mods.sli.registry.SliBlocks;
+import dev.leialoha.mods.sli.wind.WindConsumer;
+import dev.leialoha.mods.sli.wind.WindNetworks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+public final class ChanneledWindsBlockEntity extends BlockEntity implements MenuProvider, WindConsumer {
+    public static final int IDLE_WIND = 1;
+    private static final int CHECK_TICKS = 20;
+
+    public ChanneledWindsBlockEntity(BlockPos pos, BlockState state) {
+        super(SliBlocks.CHANNELED_WINDS_ENTITY.get(), pos, state);
+    }
+
+    public boolean running() {
+        return this.getBlockState().getValue(ChanneledWindsBlock.RUNNING);
+    }
+
+    @Override
+    public int windDemand() {
+        return IDLE_WIND;
+    }
+
+    @Override
+    public boolean wantsWind(ServerLevel level, BlockPos pos) {
+        return CloudAccess.ownerAt(level, pos).isPresent();
+    }
+
+    @Override
+    public boolean yieldsToOthers() {
+        return true;
+    }
+
+    void serverTick(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getGameTime() % CHECK_TICKS != Math.floorMod(pos.asLong(), CHECK_TICKS)) {
+            return;
+        }
+        boolean running = WindNetworks.supply(level, pos) == WindNetworks.Supply.POWERED;
+        if (running != state.getValue(ChanneledWindsBlock.RUNNING)) {
+            level.setBlock(pos, state.setValue(ChanneledWindsBlock.RUNNING, running), 3);
+        }
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        WindNetworks.CHANNELS.add(this.level, this.worldPosition);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (this.level != null) {
+            WindNetworks.CHANNELS.remove(this.level, this.worldPosition);
+        }
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        if (this.level != null) {
+            WindNetworks.CHANNELS.remove(this.level, this.worldPosition);
+        }
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.sli.channeled_winds");
+    }
+
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ChanneledWindsMenu(containerId, ContainerLevelAccess.create(this.level, this.worldPosition), new DataSlot() {
+            @Override
+            public int get() {
+                return ChanneledWindsBlockEntity.this.running() ? 1 : 0;
+            }
+
+            @Override
+            public void set(int value) {
+            }
+        });
+    }
+}

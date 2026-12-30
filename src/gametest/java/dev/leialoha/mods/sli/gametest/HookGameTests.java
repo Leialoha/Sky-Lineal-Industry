@@ -604,6 +604,7 @@ public final class HookGameTests {
                 new CloudLayout(List.of(new CloudLayout.Cell(0, 0))), origin.x, origin.y, origin.z);
         ServerPlayer onCloud = helper.makeMockServerPlayerInLevel();
         onCloud.setGameMode(GameType.SURVIVAL);
+        platform.configure(onCloud.getUUID(), platform.rootLayout());
         ServerPlayer onGround = player(helper, 3.5, 1.0, 3.5);
         ServerPlayer hanging = player(helper, 6.5, 3.0, 6.5);
         BlockPos hook = hook(helper, SliBlocks.COPPER_SKY_HOOK.get(), 6, 6, 6);

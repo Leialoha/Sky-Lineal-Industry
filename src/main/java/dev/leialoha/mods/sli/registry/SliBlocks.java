@@ -1,6 +1,9 @@
 package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.access.ChanneledWindsBlock;
+import dev.leialoha.mods.sli.access.ChanneledWindsBlockEntity;
+import dev.leialoha.mods.sli.access.ChanneledWindsMenu;
 import dev.leialoha.mods.sli.condenser.CloudCondenserBlock;
 import dev.leialoha.mods.sli.condenser.CloudCondenserBlockEntity;
 import dev.leialoha.mods.sli.hook.SkyHookBlock;
@@ -72,6 +75,15 @@ public final class SliBlocks {
     public static final DeferredHolder<MenuType<?>, MenuType<SkyMachineMenu>> BREEZE_TRANSFORMER_MENU = MENUS.register("breeze_transformer",
             () -> new MenuType<>((id, inventory) -> SkyMachineMenu.client(SliBlocks.BREEZE_TRANSFORMER_MENU.get(), id, inventory,
                     BreezeTransformerBlockEntity.SLOTS, BreezeTransformerBlockEntity::accepts), FeatureFlags.VANILLA_SET));
+
+    public static final DeferredBlock<ChanneledWindsBlock> CHANNELED_WINDS = BLOCKS.registerBlock("channeled_winds", ChanneledWindsBlock::new,
+            properties -> properties.mapColor(MapColor.COLOR_LIGHT_BLUE).strength(3.0F, 6.0F).requiresCorrectToolForDrops().sound(COPPER_SOUND));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChanneledWindsBlockEntity>> CHANNELED_WINDS_ENTITY = BLOCK_ENTITIES.register("channeled_winds",
+            () -> new BlockEntityType<>(ChanneledWindsBlockEntity::new, CHANNELED_WINDS.get()));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<ChanneledWindsMenu>> CHANNELED_WINDS_MENU = MENUS.register("channeled_winds",
+            () -> new MenuType<>((id, inventory) -> new ChanneledWindsMenu(id), FeatureFlags.VANILLA_SET));
 
     private SliBlocks() {
     }

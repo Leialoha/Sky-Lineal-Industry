@@ -168,6 +168,7 @@ public final class SliGameTests {
         CloudPlatformEntity platform = spawnPlatform(helper);
         CloudCellPart part = part(helper, platform, new CloudLayout.Cell(0, 0));
         ServerPlayer player = builder(helper);
+        platform.configure(player.getUUID(), platform.rootLayout());
         InteractionResult result = part.interact(player, InteractionHand.MAIN_HAND, new Vec3(0.3, CloudLayout.THICKNESS, 0.3));
         BlockPos expected = BlockPos.containing(part.getX() + 0.3, platform.surfaceY(), part.getZ() + 0.3);
         helper.assertTrue(result.consumesAction(), "placing on the cloud top was not handled: " + result);
@@ -180,6 +181,7 @@ public final class SliGameTests {
         CloudPlatformEntity platform = spawnPlatform(helper);
         CloudCellPart part = part(helper, platform, new CloudLayout.Cell(0, 0));
         ServerPlayer player = builder(helper);
+        platform.configure(player.getUUID(), platform.rootLayout());
         InteractionResult result = part.interact(player, InteractionHand.MAIN_HAND, new Vec3(part.getBoundingBox().maxX - part.getX(), 0.1, 0.4));
         BlockPos expected = BlockPos.containing(part.getBoundingBox().maxX + 0.5, platform.surfaceY() - 0.5, part.getZ() + 0.4);
         helper.assertTrue(result.consumesAction(), "placing on the cloud side was not handled: " + result);
@@ -193,6 +195,7 @@ public final class SliGameTests {
     public static void supportMarksPlayer(GameTestHelper helper) {
         CloudPlatformEntity platform = spawnPlatform(helper);
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        platform.configure(player.getUUID(), platform.rootLayout());
         Vec3 standing = helper.absoluteVec(new Vec3(3.0, 1.0, 3.0));
         player.setPos(standing.x, platform.surfaceY(), standing.z);
         player.verticalCollisionBelow = false;

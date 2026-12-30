@@ -1,6 +1,7 @@
 package dev.leialoha.mods.sli.platform;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.access.CloudAccess;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -20,6 +21,7 @@ public final class CloudSupport {
         AABB feet = new AABB(box.minX, box.minY - TOLERANCE, box.minZ, box.maxX, box.minY + TOLERANCE, box.maxZ);
         return !entity.level().getEntities(entity, feet, other -> other instanceof CloudCellPart part
                 && part.isActive()
+                && !CloudAccess.isStranger(entity, part.getParent())
                 && Math.abs(part.getBoundingBox().maxY - box.minY) <= TOLERANCE).isEmpty();
     }
 

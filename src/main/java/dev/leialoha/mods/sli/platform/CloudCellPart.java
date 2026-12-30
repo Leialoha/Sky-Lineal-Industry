@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.platform;
 
+import dev.leialoha.mods.sli.access.CloudAccess;
 import dev.leialoha.mods.sli.bottle.CloudBottling;
 import dev.leialoha.mods.sli.weight.CloudGravity;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -58,7 +59,7 @@ public final class CloudCellPart extends PartEntity<CloudPlatformEntity> {
         if (other instanceof FallingBlockEntity && (other.level().isClientSide() || CloudGravity.isSinking(other))) {
             return false;
         }
-        return other == null || other.getBoundingBox().minY >= this.getBoundingBox().maxY - ONE_WAY_TOLERANCE;
+        return other == null || !CloudAccess.isStranger(other, this.getParent()) && other.getBoundingBox().minY >= this.getBoundingBox().maxY - ONE_WAY_TOLERANCE;
     }
 
     @Override

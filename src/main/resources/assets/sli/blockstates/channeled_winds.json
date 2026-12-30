@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "running=false": {
+      "model": "sli:block/channeled_winds"
+    },
+    "running=true": {
+      "model": "sli:block/channeled_winds_running"
+    }
+  }
+}

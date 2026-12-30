@@ -1,11 +1,9 @@
 package dev.leialoha.mods.sli.wind;
 
-import dev.leialoha.mods.sli.condenser.CloudCondenserBlockEntity;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.hook.SkyHookBlockEntity;
 import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.machine.MachineRegistry;
-import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,6 +24,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 public final class WindNetworks {
     public static final int BREEZE_WIND = 8;
     public static final MachineRegistry TRANSFORMERS = new MachineRegistry((level, pos) -> {
+        if (level instanceof ServerLevel serverLevel) {
+            invalidate(serverLevel);
+        }
+    });
+    public static final MachineRegistry CHANNELS = new MachineRegistry((level, pos) -> {
         if (level instanceof ServerLevel serverLevel) {
             invalidate(serverLevel);
         }
@@ -66,6 +69,7 @@ public final class WindNetworks {
         Set<BlockPos> powered = new HashSet<>();
         Set<BlockPos> starts = new LinkedHashSet<>(TRANSFORMERS.loaded(level));
         starts.addAll(CloudCondensers.REGISTRY.loaded(level));
+        starts.addAll(CHANNELS.loaded(level));
         for (BlockPos start : starts) {
             if (!networks.containsKey(start) && conducts(level, start)) {
                 solve(level, start, networks, powered);
@@ -97,11 +101,12 @@ public final class WindNetworks {
         int used = 0;
         Map<BlockPos, Integer> distances = distances(sources, links);
         List<BlockPos> consumers = distances.keySet().stream()
-                .filter(pos -> level.getBlockEntity(pos) instanceof CloudCondenserBlockEntity && SkyMachineBlockEntity.canRun(level, pos))
-                .sorted(Comparator.<BlockPos>comparingInt(distances::get).thenComparing(Comparator.naturalOrder()))
+                .filter(pos -> level.getBlockEntity(pos) instanceof WindConsumer consumer && consumer.wantsWind(level, pos))
+                .sorted(Comparator.<BlockPos, Boolean>comparing(pos -> ((WindConsumer) level.getBlockEntity(pos)).yieldsToOthers())
+                        .thenComparingInt(distances::get).thenComparing(Comparator.naturalOrder()))
                 .toList();
         for (BlockPos pos : consumers) {
-            int demand = ((CloudCondenserBlockEntity) level.getBlockEntity(pos)).windDemand();
+            int demand = ((WindConsumer) level.getBlockEntity(pos)).windDemand();
             if (used + demand <= made) {
                 used += demand;
                 powered.add(pos);
@@ -153,7 +158,7 @@ public final class WindNetworks {
             return false;
         }
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        return blockEntity instanceof BreezeTransformerBlockEntity || blockEntity instanceof CloudCondenserBlockEntity
+        return blockEntity instanceof BreezeTransformerBlockEntity || blockEntity instanceof WindConsumer
                 || blockEntity instanceof SkyHookBlockEntity;
     }
 

@@ -1,6 +1,7 @@
 package dev.leialoha.mods.sli.registry;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.access.CloudGuard;
 import dev.leialoha.mods.sli.balloon.BalloonEntity;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
 import dev.leialoha.mods.sli.platform.CloudClaims;
@@ -39,6 +40,7 @@ public final class SliEntities {
 
     static {
         SERIALIZERS.register("cloud_claims", () -> CloudClaims.SERIALIZER);
+        SERIALIZERS.register("cloud_guard", () -> CloudGuard.SERIALIZER);
     }
 
     private SliEntities() {

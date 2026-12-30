@@ -1,6 +1,9 @@
 package dev.leialoha.mods.sli.platform;
 
 import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.access.CloudAccess;
+import dev.leialoha.mods.sli.access.CloudGuard;
+import dev.leialoha.mods.sli.access.CloudGuests;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.condenser.CloudGrowth;
@@ -12,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -65,6 +69,8 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
             SynchedEntityData.defineId(CloudPlatformEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<CloudClaims> CLAIMS =
             SynchedEntityData.defineId(CloudPlatformEntity.class, CloudClaims.SERIALIZER);
+    private static final EntityDataAccessor<CloudGuard> GUARD =
+            SynchedEntityData.defineId(CloudPlatformEntity.class, CloudGuard.SERIALIZER);
 
     private final CloudCellPart[] parts = new CloudCellPart[PART_POOL];
     private CloudLayout root = new CloudLayout(List.of());
@@ -73,6 +79,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     private Map<CloudLayout.Cell, Integer> density = Map.of();
     private List<Rect> rects = List.of();
     private @Nullable UUID owner;
+    private @Nullable UUID familyOwner;
     private boolean claimsDirty = true;
     private int grown;
     private int familyDensity;
@@ -101,10 +108,47 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.root = layout;
         this.claimsDirty = true;
         this.applyClaims(this.entityData.get(CLAIMS));
+        this.refreshGuard();
     }
 
     public Optional<UUID> owner() {
         return Optional.ofNullable(this.owner);
+    }
+
+    public CloudGuard guard() {
+        return this.entityData.get(GUARD);
+    }
+
+    public void refreshGuard() {
+        if (this.level() instanceof ServerLevel level) {
+            UUID keeper = this.owner != null ? this.owner : this.familyOwner;
+            this.entityData.set(GUARD, keeper == null ? CloudGuard.OPEN : CloudGuests.get(level.getServer()).guard(keeper));
+        }
+    }
+
+    private void joinFamily(CloudPlatformEntity main) {
+        UUID keeper = main.owner != null ? main.owner : main.familyOwner;
+        if (!Objects.equals(keeper, this.familyOwner)) {
+            this.familyOwner = keeper;
+            this.refreshGuard();
+        }
+    }
+
+    public boolean owns(BlockPos pos) {
+        BlockPos anchor = this.anchor();
+        int dy = pos.getY() - anchor.getY();
+        if (dy < -CloudAccess.BELOW || dy > CloudAccess.ABOVE) {
+            return false;
+        }
+        int dx = pos.getX() - anchor.getX();
+        int dz = pos.getZ() - anchor.getZ();
+        for (Rect rect : this.rects) {
+            if (dx >= rect.x() * CELL_BLOCKS - CloudAccess.MARGIN && dx < (rect.x() + rect.width()) * CELL_BLOCKS + CloudAccess.MARGIN
+                    && dz >= rect.z() * CELL_BLOCKS - CloudAccess.MARGIN && dz < (rect.z() + rect.depth()) * CELL_BLOCKS + CloudAccess.MARGIN) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public CloudLayout layout() {
@@ -172,6 +216,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.islandIndex = index;
         this.parentAnchor = main.anchor();
         this.claimsDirty = true;
+        this.joinFamily(main);
     }
 
     public List<CloudPlatformEntity> islands() {
@@ -440,6 +485,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
             if (main == null) {
                 return;
             }
+            this.joinFamily(main);
             int count = CloudCondensers.islandCount(main, this.islandIndex, main.grown);
             if (count <= 0) {
                 this.vanish();
@@ -639,6 +685,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         entityData.define(FORMED_AT, Long.MIN_VALUE);
         entityData.define(CLAIMS, CloudClaims.EMPTY);
         entityData.define(FADING, false);
+        entityData.define(GUARD, CloudGuard.OPEN);
     }
 
     @Override
@@ -648,12 +695,14 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         this.grown = input.getIntOr("grown", 0);
         this.familyDensity = input.getIntOr("family_density", 0);
         this.parent = input.read("parent", UUIDUtil.CODEC).orElse(null);
+        this.familyOwner = input.read("family_owner", UUIDUtil.CODEC).orElse(null);
         this.islandIndex = input.getIntOr("island", -1);
         this.parentAnchor = input.read("parent_anchor", BlockPos.CODEC).orElse(null);
         this.windlessTicks = input.getIntOr("windless_ticks", RETURN_TICKS);
         this.loadGrace = LOAD_GRACE_TICKS;
         this.claimsDirty = true;
         this.applyClaims(this.entityData.get(CLAIMS));
+        this.refreshGuard();
     }
 
     @Override
@@ -664,6 +713,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
         output.putInt("family_density", this.familyDensity);
         output.putInt("windless_ticks", this.windlessTicks);
         output.storeNullable("parent", UUIDUtil.CODEC, this.parent);
+        output.storeNullable("family_owner", UUIDUtil.CODEC, this.familyOwner);
         output.putInt("island", this.islandIndex);
         output.storeNullable("parent_anchor", BlockPos.CODEC, this.parentAnchor);
     }

@@ -4,6 +4,7 @@
   "package": "dev.leialoha.mods.sli.mixin",
   "compatibilityLevel": "JAVA_${java_version}",
   "mixins": [
+    "EntityCollisionContextMixin",
     "FallingBlockEntityMixin",
     "FallingBlockMixin",
     "ScaffoldingBlockMixin"

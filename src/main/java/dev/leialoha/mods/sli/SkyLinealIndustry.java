@@ -1,6 +1,7 @@
 package dev.leialoha.mods.sli;
 
 import com.mojang.logging.LogUtils;
+import dev.leialoha.mods.sli.access.GuestLists;
 import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliData;
@@ -29,6 +30,7 @@ public final class SkyLinealIndustry {
         SliData.register(modBus);
         CloudBoots.register(modBus);
         SkyHooks.register(modBus);
+        GuestLists.register(modBus);
         StressView.register(modBus);
         PlacementPreview.register(modBus);
         modBus.addListener(CloudWeights::register);

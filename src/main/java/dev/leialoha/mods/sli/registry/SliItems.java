@@ -45,6 +45,7 @@ public final class SliItems {
     public static final DeferredItem<BlockItem> IRON_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.IRON_SKY_HOOK);
     public static final DeferredItem<BlockItem> DIAMOND_SKY_HOOK = ITEMS.registerSimpleBlockItem(SliBlocks.DIAMOND_SKY_HOOK);
     public static final DeferredItem<BlockItem> CLOUD_CONDENSER = ITEMS.registerSimpleBlockItem(SliBlocks.CLOUD_CONDENSER);
+    public static final DeferredItem<BlockItem> CHANNELED_WINDS = ITEMS.registerSimpleBlockItem(SliBlocks.CHANNELED_WINDS);
     public static final DeferredItem<BreezeTransformerItem> BREEZE_TRANSFORMER = ITEMS.registerItem("breeze_transformer",
             properties -> new BreezeTransformerItem(SliBlocks.BREEZE_TRANSFORMER.get(), properties), properties -> properties.useBlockDescriptionPrefix());
     public static final DeferredItem<Item> CLOUD_EXPANSION =
@@ -81,6 +82,7 @@ public final class SliItems {
             event.accept(BreezeTransformerItem.stack(false));
             event.accept(BreezeTransformerItem.stack(true));
             event.accept(CLOUD_CONDENSER.get());
+            event.accept(CHANNELED_WINDS.get());
             event.accept(CLOUD_EXPANSION.get());
             event.accept(CLOUD_DENSITY.get());
         } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {

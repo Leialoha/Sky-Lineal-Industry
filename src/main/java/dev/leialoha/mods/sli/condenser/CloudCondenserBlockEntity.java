@@ -5,6 +5,7 @@ import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import dev.leialoha.mods.sli.machine.SkyMachineMenu;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.wind.WindConsumer;
 import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -14,7 +15,7 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
+public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity implements WindConsumer {
     public static final int SLOTS = 4;
 
     public CloudCondenserBlockEntity(BlockPos pos, BlockState state) {
@@ -37,8 +38,14 @@ public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
         return CloudCondensers.CELLS_PER_TIER * (1 + this.expansions());
     }
 
+    @Override
     public int windDemand() {
         return CloudCondensers.BASE_WIND + this.expansions() + this.densities();
+    }
+
+    @Override
+    public boolean wantsWind(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos);
     }
 
     @Override
