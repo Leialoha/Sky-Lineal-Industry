@@ -115,6 +115,13 @@ public final class CloudAccess {
                 .findFirst().flatMap(CloudPlatformEntity::main);
     }
 
+    public static Optional<CloudPlatformEntity> standingOn(Player player) {
+        BlockPos at = player.blockPosition();
+        return cloudsNear(player).stream()
+                .filter(cloud -> !cloud.isRemoved() && !cloud.fading() && cloud.owns(at) && player.getY() >= cloud.surfaceY() - 1.0)
+                .findFirst().flatMap(CloudPlatformEntity::main).filter(main -> main.owner().isPresent());
+    }
+
     public static void set(MinecraftServer server, UUID owner, Guest guest) {
         Access before = CloudGuests.get(server).put(owner, guest);
         ServerPlayer player = server.getPlayerList().getPlayer(guest.id());

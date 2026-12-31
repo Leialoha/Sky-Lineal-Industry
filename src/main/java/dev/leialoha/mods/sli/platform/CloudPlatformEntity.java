@@ -62,6 +62,7 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     public static final int RETURN_TICKS = 20 * 60 * 5;
     private static final int REFUSED_TICKS = 20 * 10;
     private static final int WIND_CHECK_TICKS = 20;
+    private static final int GUARD_CHECK_TICKS = 20;
     private static final int BLINK_TICKS = 5;
     private static final int SOFT_LANDING_TICKS = 20 * 30;
     private static final double SOFT_LANDING_HEIGHT = 64.0;
@@ -570,6 +571,9 @@ public final class CloudPlatformEntity extends Entity implements IEntityWithComp
     @Override
     public void tick() {
         super.tick();
+        if (this.tickCount % GUARD_CHECK_TICKS == 0) {
+            this.refreshGuard();
+        }
         if (this.level() instanceof ServerLevel level) {
             if (this.loadGrace > 0 && --this.loadGrace == 0) {
                 this.claimsDirty = true;

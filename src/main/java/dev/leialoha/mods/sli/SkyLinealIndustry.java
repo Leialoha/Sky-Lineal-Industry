@@ -12,6 +12,7 @@ import dev.leialoha.mods.sli.registry.SliItems;
 import dev.leialoha.mods.sli.weight.CloudWeights;
 import dev.leialoha.mods.sli.weight.PlacementPreview;
 import dev.leialoha.mods.sli.weight.StressView;
+import dev.leialoha.mods.sli.web.Web;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -33,6 +34,7 @@ public final class SkyLinealIndustry {
         SkyFlight.register(modBus);
         SkyHooks.register(modBus);
         GuestLists.register(modBus);
+        Web.register(modBus);
         StressView.register(modBus);
         PlacementPreview.register(modBus);
         modBus.addListener(CloudWeights::register);

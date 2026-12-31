@@ -131,10 +131,14 @@ public final class CloudCreation {
         return openSkyAbove(player) || refuse(player, "no_sky");
     }
 
-    public static void visit(ServerPlayer player, UUID host, ServerLevel destination, BlockPos anchor) {
+    public static void visit(ServerPlayer player, UUID host, ServerLevel destination, @Nullable BlockPos anchor) {
         player.stopRiding();
         SkyHooks.unclip(player);
         start(player, new Session(player.getUUID(), player.level(), player.getY(), host, destination, anchor));
+    }
+
+    public static void leave(ServerPlayer player) {
+        visit(player, player.getUUID(), player.level(), null);
     }
 
     public static boolean atCloudHeight(Entity player) {
@@ -320,7 +324,7 @@ public final class CloudCreation {
     }
 
     private static void travelling(Session session, ServerPlayer player, double rise, int skyHeight) {
-        if (session.home != null && !session.crossed) {
+        if ((session.home != null || session.visiting()) && !session.crossed) {
             crossing(session, player, rise, skyHeight);
             return;
         }
@@ -577,6 +581,9 @@ public final class CloudCreation {
         endBoost(session, player);
         removeOurEffect(player, MobEffects.SLOW_FALLING);
         if (success) {
+            if (session.visiting() && session.target.equals(session.owner)) {
+                Visits.end(player);
+            }
             //? if >=26.4 {
             /*player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL.placeSound().orElseThrow(), SoundSource.PLAYERS, 1.0F, 0.8F);
             *///?} else {
@@ -634,7 +641,7 @@ public final class CloudCreation {
             this.destination = null;
         }
 
-        Session(UUID owner, ServerLevel level, double lastY, UUID host, ServerLevel destination, BlockPos anchor) {
+        Session(UUID owner, ServerLevel level, double lastY, UUID host, ServerLevel destination, @Nullable BlockPos anchor) {
             this.owner = owner;
             this.level = level;
             this.lastY = lastY;

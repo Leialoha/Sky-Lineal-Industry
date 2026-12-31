@@ -4,6 +4,8 @@ import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.sky.CloudMoves;
 import dev.leialoha.mods.sli.visit.CloudLinks;
+import dev.leialoha.mods.sli.web.CloudModel;
+import dev.leialoha.mods.sli.web.CloudModels;
 import dev.leialoha.mods.sli.wind.WindConsumer;
 import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
@@ -21,6 +23,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class ChanneledWindsBlockEntity extends BlockEntity implements MenuProvider, WindConsumer {
     public static final int IDLE_WIND = 1;
     private static final int CHECK_TICKS = 20;
+    private static final int CAPTURE_CHECKS = 10;
+    private int checks;
+    private boolean unloaded;
 
     public ChanneledWindsBlockEntity(BlockPos pos, BlockState state) {
         super(SliBlocks.CHANNELED_WINDS_ENTITY.get(), pos, state);
@@ -63,6 +68,9 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
             links.forget(level.dimension(), pos);
         } else if (links.running(level.getServer(), cloud.owner().get()).filter(link -> !link.winds().equals(pos) && link.dimension().equals(level.dimension())).isEmpty()) {
             links.record(cloud.owner().get(), new CloudLinks.Link(level.dimension(), pos.immutable(), cloud.anchor()));
+            if (this.checks++ % CAPTURE_CHECKS == 0) {
+                CloudModels.update(level.getServer(), cloud.owner().get(), CloudModel.capture(level, cloud));
+            }
         }
     }
 
@@ -75,6 +83,9 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
     @Override
     public void setRemoved() {
         super.setRemoved();
+        if (!this.unloaded && this.level instanceof ServerLevel serverLevel) {
+            CloudLinks.get(serverLevel.getServer()).forget(serverLevel.dimension(), this.worldPosition);
+        }
         if (this.level != null) {
             WindNetworks.CHANNELS.remove(this.level, this.worldPosition);
         }
@@ -83,6 +94,7 @@ public final class ChanneledWindsBlockEntity extends BlockEntity implements Menu
     @Override
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
+        this.unloaded = true;
         if (this.level != null) {
             WindNetworks.CHANNELS.remove(this.level, this.worldPosition);
         }

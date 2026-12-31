@@ -67,7 +67,7 @@ public final class Visits {
         return of(player).filter(visit -> visit.host().equals(host)).isPresent();
     }
 
-    static void begin(ServerPlayer player, UUID host) {
+    public static void begin(ServerPlayer player, UUID host) {
         ReturnPoint from = of(player).map(Visit::from).orElseGet(() -> ReturnPoint.here(player));
         player.setData(SliData.VISIT, Optional.of(new Visit(host, from)));
         WATCHES.remove(player.getUUID());

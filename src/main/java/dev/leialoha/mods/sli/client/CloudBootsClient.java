@@ -3,6 +3,8 @@ package dev.leialoha.mods.sli.client;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.BootsChargePayload;
 import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.bottle.CloudCreation;
+import dev.leialoha.mods.sli.web.Web;
 //? if <26.4 {
 import net.minecraft.client.DeltaTracker;
 //?}
@@ -86,7 +88,7 @@ public final class CloudBootsClient {
             event.getInput().keyPresses = withJump(keys, false);
             return;
         }
-        if (pressed && player.onGround()) {
+        if (pressed && player.onGround() && (!CloudCreation.onACloud(player) || Web.aimed(player).isPresent())) {
             armed = true;
             return;
         }

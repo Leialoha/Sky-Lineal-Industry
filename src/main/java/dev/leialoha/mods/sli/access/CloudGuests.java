@@ -60,6 +60,11 @@ public final class CloudGuests extends SavedData {
         return before == null ? Access.NONE : before.access();
     }
 
+    public Access access(UUID owner, UUID guest) {
+        Guest found = this.guests.getOrDefault(owner, Map.of()).get(guest);
+        return found == null ? Access.NONE : found.access();
+    }
+
     public CloudGuard guard(UUID owner) {
         Map<UUID, Access> allowed = new HashMap<>();
         this.guests.getOrDefault(owner, Map.of()).forEach((id, guest) -> allowed.put(id, guest.access()));

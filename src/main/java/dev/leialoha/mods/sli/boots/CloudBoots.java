@@ -6,9 +6,12 @@ import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.platform.CloudSupport;
 import dev.leialoha.mods.sli.registry.SliData;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.web.Strand;
+import dev.leialoha.mods.sli.web.Web;
 import dev.leialoha.mods.sli.wind.WindNetworks;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -62,7 +65,7 @@ public final class CloudBoots {
     }
 
     public static boolean canLaunchFrom(Player player) {
-        return !SkyHooks.clipped(player) && !CloudCreation.onACloud(player) && CloudCreation.openSkyAbove(player);
+        return !SkyHooks.clipped(player) && CloudCreation.openSkyAbove(player) && (!CloudCreation.onACloud(player) || !Web.strands(player).isEmpty());
     }
 
     public static boolean wearing(Player player) {
@@ -118,7 +121,22 @@ public final class CloudBoots {
         if (started == null || !wearing(player) || !canLaunchFrom(player) || player.level().getGameTime() - started < CHARGE_TICKS - CHARGE_LATENCY) {
             return false;
         }
+        Optional<Strand> aimed = Web.aimed(player);
+        if (aimed.isPresent()) {
+            return Web.depart(player, aimed.get(), true);
+        }
+        if (CloudCreation.onACloud(player)) {
+            return Web.tell(player, "aim");
+        }
         if (!CloudCreation.startWithoutBottle(player)) {
+            return false;
+        }
+        spend(player, LAUNCH_CHARGE, JUMP_COST);
+        return true;
+    }
+
+    public static boolean payJump(ServerPlayer player) {
+        if (!wearing(player)) {
             return false;
         }
         spend(player, LAUNCH_CHARGE, JUMP_COST);

@@ -38,7 +38,7 @@ public final class VisitGameTests {
     private VisitGameTests() {
     }
 
-    private static ServerPlayer survivor(GameTestHelper helper, double x) {
+    static ServerPlayer survivor(GameTestHelper helper, double x) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setGameMode(GameType.SURVIVAL);
         player.setNoGravity(true);
@@ -46,7 +46,7 @@ public final class VisitGameTests {
         return player;
     }
 
-    private static CloudPlatformEntity cloud(GameTestHelper helper, ServerLevel level, UUID owner, int transformers) {
+    static CloudPlatformEntity cloud(GameTestHelper helper, ServerLevel level, UUID owner, int transformers) {
         Vec3 at = helper.absoluteVec(new Vec3(12.0, 8.0 - CloudLayout.THICKNESS, 12.0));
         CloudPlatformEntity cloud = CloudPlatforms.spawn(level, owner, CloudsGameTests.NINE, at.x, CloudsDimension.is(level) ? 220.0 : at.y, at.z);
         level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(cloud.anchor()), 2);
@@ -54,11 +54,11 @@ public final class VisitGameTests {
         return cloud;
     }
 
-    private static Optional<CloudPlatformEntity> find(ServerLevel level, UUID owner) {
+    static Optional<CloudPlatformEntity> find(ServerLevel level, UUID owner) {
         return CloudPlatforms.all(level).stream().filter(cloud -> !cloud.isRemoved() && cloud.owner().filter(owner::equals).isPresent()).findFirst();
     }
 
-    private static boolean linked(ServerPlayer host) {
+    static boolean linked(ServerPlayer host) {
         return CloudLinks.get(host.level().getServer()).find(host.getUUID()).isPresent();
     }
 
@@ -71,13 +71,13 @@ public final class VisitGameTests {
         guest.level().getServer().getCommands().performPrefixedCommand(guest.createCommandSourceStack(), "sli visit " + host);
     }
 
-    private static void rise(ServerPlayer guest) {
+    static void rise(ServerPlayer guest) {
         if (CloudCreation.boosting(guest.getUUID())) {
             guest.setPos(guest.getX(), guest.getY() + 1.0, guest.getZ());
         }
     }
 
-    private static Access access(ServerPlayer host, ServerPlayer guest) {
+    static Access access(ServerPlayer host, ServerPlayer guest) {
         return CloudGuests.get(host.level().getServer()).guard(host.getUUID()).accessOf(guest.getUUID());
     }
 
@@ -85,7 +85,7 @@ public final class VisitGameTests {
         return host.getInventory().countItem(SliItems.WIND_IN_A_BOTTLE.get());
     }
 
-    private static void clean(ServerLevel level, BlockPos anchor, UUID owner) {
+    static void clean(ServerLevel level, BlockPos anchor, UUID owner) {
         BlockPos.betweenClosed(anchor, anchor.offset(5, 2, 5)).forEach(pos -> level.removeBlock(pos, false));
         find(level, owner).ifPresent(CloudPlatformEntity::discard);
     }

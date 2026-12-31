@@ -2,12 +2,10 @@ package dev.leialoha.mods.sli.visit;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.access.Access;
-import dev.leialoha.mods.sli.access.ChanneledWindsBlockEntity;
 import dev.leialoha.mods.sli.access.CloudAccess;
 import dev.leialoha.mods.sli.access.CloudGuests;
 import dev.leialoha.mods.sli.access.Guest;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
-import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.registry.SliItems;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,12 +18,10 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -47,12 +43,6 @@ public final class Invites {
     private static final class Invite {
         int ticks = VALID_TICKS;
         boolean accepted;
-    }
-
-    private enum Reach {
-        READY,
-        LOADING,
-        GONE
     }
 
     public static boolean pending(UUID host, UUID guest) {
@@ -125,12 +115,12 @@ public final class Invites {
             return;
         }
         CloudLinks.Link link = CloudLinks.get(server).running(server, key.host).orElse(null);
-        Reach reach = link == null ? Reach.GONE : reach(server, key.host, link);
-        if (reach == Reach.LOADING && invite.ticks > 0) {
+        CloudLinks.Reach reach = link == null ? CloudLinks.Reach.GONE : link.reach(server, key.host);
+        if (reach == CloudLinks.Reach.LOADING && invite.ticks > 0) {
             return;
         }
         INVITES.remove(key);
-        if (reach != Reach.READY) {
+        if (reach != CloudLinks.Reach.READY) {
             tell(guest, "unreachable", host.getDisplayName());
             tell(host, "no_winds");
         } else if (!hasRoom(server, key)) {
@@ -139,29 +129,6 @@ public final class Invites {
         } else if (CloudCreation.canVisit(guest)) {
             depart(server, host, guest, link);
         }
-    }
-
-    private static Reach reach(MinecraftServer server, UUID host, CloudLinks.Link link) {
-        ServerLevel level = server.getLevel(link.dimension());
-        if (level == null) {
-            return Reach.GONE;
-        }
-        ChunkPos anchor = ChunkPos.containing(link.anchor());
-        for (ChunkPos chunk : List.of(anchor, ChunkPos.containing(link.winds()))) {
-            level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, chunk, 2);
-            if (level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) == null) {
-                return Reach.LOADING;
-            }
-        }
-        if (!level.areEntitiesLoaded(anchor.pack())) {
-            return Reach.LOADING;
-        }
-        boolean cloud = CloudPlatforms.all(level).stream()
-                .anyMatch(platform -> !platform.isRemoved() && !platform.fading() && platform.owner().filter(host::equals).isPresent());
-        if (!cloud) {
-            return Reach.LOADING;
-        }
-        return level.getBlockEntity(link.winds()) instanceof ChanneledWindsBlockEntity winds && winds.running() ? Reach.READY : Reach.GONE;
     }
 
     private static void depart(MinecraftServer server, ServerPlayer host, ServerPlayer guest, CloudLinks.Link link) {
