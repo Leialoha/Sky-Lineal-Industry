@@ -1,7 +1,0 @@
-{
-  "type": "minecraft:function",
-  "function": "sli:cloud_building_side",
-  "environment": "minecraft:default",
-  "structure": "sli:empty",
-  "max_ticks": 100
-}

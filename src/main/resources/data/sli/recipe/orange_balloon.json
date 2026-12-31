@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "sli:balloon",
+  "ingredients": [
+    "minecraft:string",
+    "minecraft:slime_ball",
+    "minecraft:orange_dye"
+  ],
+  "result": {
+    "id": "sli:orange_balloon",
+    "count": 1
+  }
+}

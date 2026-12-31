@@ -42,8 +42,8 @@ public final class CloudBuilding {
         int minZ = Mth.floor(cell.minZ + FACE_TOLERANCE);
         int maxX = Mth.floor(cell.maxX + FACE_TOLERANCE);
         int maxZ = Mth.floor(cell.maxZ + FACE_TOLERANCE);
-        int insideX = Mth.clamp(Mth.floor(hit.x), minX, maxX - 1);
-        int insideZ = Mth.clamp(Mth.floor(hit.z), minZ, maxZ - 1);
+        int insideX = Math.clamp(Mth.floor(hit.x), minX, maxX - 1);
+        int insideZ = Math.clamp(Mth.floor(hit.z), minZ, maxZ - 1);
         Direction face = face(cell, hit);
         BlockPos pos = switch (face) {
             case UP -> new BlockPos(insideX, surface, insideZ);

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "running=false": {
+      "model": "sli:block/breeze_transformer"
+    },
+    "running=true": {
+      "model": "sli:block/breeze_transformer"
+    }
+  }
+}

@@ -1,7 +1,0 @@
-{
-  "type": "minecraft:function",
-  "function": "sli:island_build_order",
-  "environment": "minecraft:default",
-  "structure": "sli:empty",
-  "max_ticks": 200
-}

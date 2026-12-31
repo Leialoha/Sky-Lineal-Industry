@@ -13,7 +13,10 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 public final class SkyMachineMenu extends AbstractContainerMenu {
-    public static final int DATA_COUNT = 3;
+    public static final int DATA_COUNT = 4;
+    public static final int STOPPED = 0;
+    public static final int RUNNING = 1;
+    public static final int NO_WIND = 2;
     public static final int SLOT_Y = 20;
     private final Container machine;
     private final ContainerData data;
@@ -44,7 +47,11 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
         machine.startOpen(inventory.player);
         int left = slotLeft(this.machineSlots);
         for (int i = 0; i < this.machineSlots; i++) {
+            //? if >=26.4 {
+            /*this.addSlot(new Slot(machine, i, left + i * 18, SLOT_Y, Slot.Section.CONTAINER) {
+            *///?} else {
             this.addSlot(new Slot(machine, i, left + i * 18, SLOT_Y) {
+            //?}
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return this.container.canPlaceItem(this.getContainerSlot(), stack);
@@ -68,7 +75,11 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
     }
 
     public boolean running() {
-        return this.data.get(0) != 0;
+        return this.data.get(0) == RUNNING;
+    }
+
+    public boolean noWind() {
+        return this.data.get(0) == NO_WIND;
     }
 
     public int primaryStat() {
@@ -77,6 +88,10 @@ public final class SkyMachineMenu extends AbstractContainerMenu {
 
     public int secondaryStat() {
         return this.data.get(2);
+    }
+
+    public int countdown() {
+        return this.data.get(3);
     }
 
     @Override

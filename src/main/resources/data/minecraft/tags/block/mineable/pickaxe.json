@@ -1,6 +1,10 @@
 {
   "values": [
-    "sli:sky_tether",
-    "sli:cloud_condenser"
+    "sli:breeze_transformer",
+    "sli:channeled_winds",
+    "sli:cloud_condenser",
+    "sli:copper_sky_hook",
+    "sli:iron_sky_hook",
+    "sli:diamond_sky_hook"
   ]
 }

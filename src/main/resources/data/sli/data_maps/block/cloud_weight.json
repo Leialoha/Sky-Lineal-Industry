@@ -1,5 +1,7 @@
 {
   "values": {
+    "#minecraft:chains": 1,
+    "#minecraft:bars": 1,
     "minecraft:iron_block": 12,
     "minecraft:raw_iron_block": 12,
     "minecraft:gold_block": 12,

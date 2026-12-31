@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "sli:cloud_in_a_bottle",
+    "minecraft:wind_charge",
+    "minecraft:wind_charge",
+    "minecraft:ender_pearl"
+  ],
+  "result": {
+    "id": "sli:wind_in_a_bottle"
+  }
+}

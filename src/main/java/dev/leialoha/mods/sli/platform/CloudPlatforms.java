@@ -2,11 +2,14 @@ package dev.leialoha.mods.sli.platform;
 
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
+import dev.leialoha.mods.sli.SliServerConfig;
 import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
 import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.registry.SliEntities;
+import dev.leialoha.mods.sli.sky.CloudHomes;
+import dev.leialoha.mods.sli.sky.CloudsDimension;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -41,6 +45,12 @@ public final class CloudPlatforms {
                 .filter(platform -> platform.owner().filter(owner::equals).isPresent())
                 .findFirst();
         if (existing.isEmpty()) {
+            if (CloudHomes.get(level.getServer()).find(owner).isPresent()) {
+                return Outcome.failed(Problem.IN_THE_CLOUDS, null);
+            }
+            if (CloudsDimension.is(level)) {
+                return Outcome.failed(Problem.NOT_HERE, null);
+            }
             placeHere.run();
             return Outcome.succeeded(null, 0);
         }
@@ -69,6 +79,8 @@ public final class CloudPlatforms {
         CloudPlatformEntity platform = spawn(level, owner, layout, x, y, z);
         saved.ifPresent(island -> {
             platform.restoreGrowth(island.grown());
+            platform.restoreDensity(island.density());
+            platform.allowWithoutWind(CloudPlatformEntity.RETURN_TICKS);
             platform.syncIslands();
         });
         if (saved.isEmpty()) {
@@ -96,13 +108,7 @@ public final class CloudPlatforms {
         BlockPos anchor = platform.anchor();
         IslandCapture.Result capture = IslandCapture.capture(level, CloudCondensers.footprints(platform), anchor, skyHeight);
         if (!capture.accepted()) {
-            return Outcome.failed(switch (capture.problem()) {
-                case GROUND -> Problem.GROUND;
-                case TOO_FAR -> Problem.TOO_FAR;
-                case TOO_LARGE -> Problem.TOO_LARGE;
-                case UNLOADED -> Problem.UNLOADED;
-                case NONE -> throw new IllegalStateException("accepted capture reported as refused");
-            }, capture.at());
+            return refused(capture);
         }
         if (capture.blocks().isEmpty()) {
             platform.discard();
@@ -112,15 +118,25 @@ public final class CloudPlatforms {
         if (Islands.hasSaved(level.getServer(), owner.get())) {
             return Outcome.failed(Problem.ALREADY_SAVED, null);
         }
-        SavedIsland island = Islands.snapshot(level, platform.rootLayout(), anchor, capture.blocks()).withGrown(platform.grown());
+        SavedIsland island = Islands.snapshot(level, platform.rootLayout(), anchor, capture.blocks()).withGrowth(platform.grown(), platform.familyDensity());
         try {
             Islands.save(level.getServer(), owner.get(), island);
         } catch (IOException exception) {
             SkyLinealIndustry.LOGGER.error("Could not save the island of {}", owner.get(), exception);
             return Outcome.failed(Problem.UNWRITABLE, null);
         }
-        IslandJobs.startBreak(level, owner.get(), platform, platform.rootLayout(), platform.grown(), anchor, capture.blocks(), then);
+        IslandJobs.startBreak(level, owner.get(), platform, platform.rootLayout(), platform.grown(), platform.familyDensity(), anchor, capture.blocks(), then);
         return Outcome.succeeded(platform, capture.blocks().size());
+    }
+
+    public static Outcome refused(IslandCapture.Result capture) {
+        return Outcome.failed(switch (capture.problem()) {
+            case GROUND -> Problem.GROUND;
+            case TOO_FAR -> Problem.TOO_FAR;
+            case TOO_LARGE -> Problem.TOO_LARGE;
+            case UNLOADED -> Problem.UNLOADED;
+            case NONE -> throw new IllegalStateException("accepted capture reported as refused");
+        }, capture.at());
     }
 
     private static void runThen(@Nullable Runnable then) {
@@ -135,6 +151,9 @@ public final class CloudPlatforms {
         platform.setPos(anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
+        if (CloudsDimension.is(level)) {
+            CloudHomes.get(level.getServer()).record(owner, platform.anchor());
+        }
         return platform;
     }
 
@@ -161,7 +180,9 @@ public final class CloudPlatforms {
         BUSY,
         UNWRITABLE,
         UNREADABLE,
-        OBSTRUCTED
+        OBSTRUCTED,
+        IN_THE_CLOUDS,
+        NOT_HERE
     }
 
     public record Outcome(@Nullable CloudPlatformEntity platform, int islandBlocks, Problem problem, @Nullable BlockPos at) {
@@ -175,6 +196,24 @@ public final class CloudPlatforms {
 
         public boolean succeeded() {
             return this.problem == Problem.NONE;
+        }
+
+        public Component refusal() {
+            String where = this.at == null ? "" : this.at.toShortString();
+            return switch (this.problem) {
+                case GROUND -> Component.translatable("sli.island.refused.ground", where, SliServerConfig.skyHeight());
+                case TOO_FAR -> Component.translatable("sli.island.refused.too_far", where, IslandCapture.MAX_DISTANCE);
+                case TOO_LARGE -> Component.translatable("sli.island.refused.too_large", IslandCapture.MAX_BLOCKS);
+                case UNLOADED -> Component.translatable("sli.island.refused.unloaded", where);
+                case ALREADY_SAVED -> Component.translatable("sli.island.refused.already_saved");
+                case BUSY -> Component.translatable("sli.island.refused.busy");
+                case UNWRITABLE -> Component.translatable("sli.island.refused.unwritable");
+                case UNREADABLE -> Component.translatable("sli.island.refused.unreadable");
+                case OBSTRUCTED -> Component.translatable("sli.island.refused.obstructed", where);
+                case IN_THE_CLOUDS -> Component.translatable("sli.island.refused.in_the_clouds");
+                case NOT_HERE -> Component.translatable("sli.cloud_in_a_bottle.not_here");
+                case NONE -> Component.empty();
+            };
         }
     }
 }

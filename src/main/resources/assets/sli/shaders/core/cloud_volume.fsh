@@ -15,6 +15,7 @@ layout(location = 2) flat in float brightness;
 layout(location = 3) flat in float storm;
 layout(location = 4) flat in float motion;
 layout(location = 5) flat in float formation;
+layout(location = 6) flat in vec3 eye;
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -137,9 +138,9 @@ void main() {
     vec3 boxMin = (vec3(lowWord(h3), highWord(h3), lowWord(h4)) + vec3(gridOrigin) + 0.5) * STEP;
     vec3 boxMax = (vec3(highWord(h4), lowWord(h5), highWord(h5)) + vec3(gridOrigin) + 0.5) * STEP;
 
-    vec3 dir = normalize(worldPos);
+    vec3 dir = normalize(worldPos - eye);
     vec3 safeDir = sign(dir) * max(abs(dir), vec3(1.0e-5)) + vec3(equal(dir, vec3(0.0))) * 1.0e-5;
-    vec3 camera = -fieldOrigin;
+    vec3 camera = eye - fieldOrigin;
     vec3 near = (boxMin - camera) / safeDir;
     vec3 far = (boxMax - camera) / safeDir;
     vec3 entry = min(near, far);

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "sli:block/channeled_winds_bottom",
+    "side": "sli:block/channeled_winds_side",
+    "top": "sli:block/channeled_winds_top"
+  }
+}

@@ -3,14 +3,19 @@ package dev.leialoha.mods.sli.client.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+*///?} else {
+import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 
 final class CloudVolumeTexture implements AutoCloseable {
     private static final AtomicInteger IDS = new AtomicInteger();
@@ -19,18 +24,33 @@ final class CloudVolumeTexture implements AutoCloseable {
     private final CloudVolume.Encoded volume;
     private final RenderType outside;
     private final RenderType inside;
+    //? if >=26.4 {
+    /*private final TextureResources resources;
+    *///?}
 
+    //? if >=26.4 {
+    /*private CloudVolumeTexture(Identifier id, CloudVolume.Encoded volume, TextureResources resources) {
+        this.resources = resources;
+    *///?} else {
     private CloudVolumeTexture(Identifier id, CloudVolume.Encoded volume) {
+    //?}
         this.id = id;
         this.volume = volume;
-        this.outside = RenderType.create("sli_cloud_volume", RenderSetup.builder(SliRenderPipelines.CLOUD_VOLUME)
-                .withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
-                .setOitPipelines(SliRenderPipelines.OIT_CLOUD_VOLUME)
-                .createRenderSetup());
-        this.inside = RenderType.create("sli_cloud_volume_inside", RenderSetup.builder(SliRenderPipelines.CLOUD_VOLUME_INSIDE)
-                .withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
-                .setOitPipelines(SliRenderPipelines.OIT_CLOUD_VOLUME_INSIDE)
-                .createRenderSetup());
+        this.outside = RenderType.create("sli_cloud_volume", renderSetup(id, false));
+        this.inside = RenderType.create("sli_cloud_volume_inside", renderSetup(id, true));
+    }
+
+    private static RenderSetup renderSetup(Identifier texture, boolean inside) {
+        //? if >=26.4 {
+        /*return RenderSetup.builder(stage -> SliRenderPipelines.volume(inside, stage))
+                .withTexture("Sampler0", texture, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
+                .createRenderSetup();
+        *///?} else {
+        return RenderSetup.builder(SliRenderPipelines.volume(inside))
+                .withTexture("Sampler0", texture, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
+                .setOitPipelines(SliRenderPipelines.oitVolume(inside))
+                .createRenderSetup();
+        //?}
     }
 
     static CloudVolumeTexture upload(CloudVolume.Encoded volume) {
@@ -42,13 +62,26 @@ final class CloudVolumeTexture implements AutoCloseable {
             }
         }
         Identifier id = SkyLinealIndustry.id("dynamic/cloud_volume_" + IDS.incrementAndGet());
+        //? if >=26.4 {
+        /*TextureResources resources;
+        try (image) {
+            resources = TextureResources.from2dImage(id::toString, image, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+        }
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(resources));
+        return new CloudVolumeTexture(id, volume, resources);
+        *///?} else {
         DynamicTexture texture = new DynamicTexture(id::toString, image);
         Minecraft.getInstance().getTextureManager().register(id, texture);
         return new CloudVolumeTexture(id, volume);
+        //?}
     }
 
-    AbstractTexture texture() {
-        return Minecraft.getInstance().getTextureManager().getTexture(this.id);
+    GpuTextureView textureView() {
+        //? if >=26.4 {
+        /*return Minecraft.getInstance().getTextureManager().getTexture(this.id).textureView();
+        *///?} else {
+        return Minecraft.getInstance().getTextureManager().getTexture(this.id).getTextureView();
+        //?}
     }
 
     CloudVolume.Encoded volume() {
@@ -62,5 +95,8 @@ final class CloudVolumeTexture implements AutoCloseable {
     @Override
     public void close() {
         Minecraft.getInstance().getTextureManager().release(this.id);
+        //? if >=26.4 {
+        /*this.resources.close();
+        *///?}
     }
 }

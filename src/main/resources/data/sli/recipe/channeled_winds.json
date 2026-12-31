@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:breeze_rod",
+    "C": "minecraft:copper_ingot",
+    "E": "minecraft:ender_pearl"
+  },
+  "pattern": [
+    "CBC",
+    "BEB",
+    "CBC"
+  ],
+  "result": {
+    "id": "sli:channeled_winds"
+  }
+}

@@ -31,8 +31,13 @@ class ShaderCompileTest {
     private static final int TARGET_ENV_VULKAN = 0;
     private static final int TARGET_ENV_VERSION = 4202496;
     private static final String ZERO_TO_ONE = "RENDERPEARL_DEPTH_IS_ZERO_TO_ONE";
+    //? if >=26.4 {
+    /*private static final Map<String, String> OIT = Map.of(
+            "OIT", "", "OIT_NUMBER_OF_DEPTH_BINS", "8", "OIT_TRANSMITTANCE_TARGET_COUNT", "2");
+    *///?} else {
     private static final Map<String, String> OIT = Map.of(
             "OIT", "", "OIT_WAVELET_RANK", "2", "OIT_COEFF_COUNT", "8", "OIT_COEFF_ATTACHMENT_COUNT", "2");
+    //?}
     private static final List<Variant> VARIANTS = List.of(
             new Variant("plain", Map.of()),
             new Variant("oit depth bounds", with(OIT, "OIT_ALPHA_ONLY", "OIT_DEPTH_BOUNDS")),

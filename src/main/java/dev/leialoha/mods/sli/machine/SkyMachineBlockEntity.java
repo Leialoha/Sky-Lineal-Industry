@@ -2,7 +2,11 @@ package dev.leialoha.mods.sli.machine;
 
 import dev.leialoha.mods.sli.SliServerConfig;
 import net.minecraft.core.BlockPos;
+//? if >=26.4 {
+/*import net.minecraft.core.HolderGetter;
+*///?} else {
 import net.minecraft.core.HolderLookup;
+//?}
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.core.NonNullList;
@@ -30,9 +34,10 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
         @Override
         public int get(int index) {
             return switch (index) {
-                case 0 -> SkyMachineBlockEntity.this.getBlockState().getValue(SkyMachineBlock.RUNNING) ? 1 : 0;
+                case 0 -> SkyMachineBlockEntity.this.status();
                 case 1 -> SkyMachineBlockEntity.this.primaryStat();
-                default -> SkyMachineBlockEntity.this.secondaryStat();
+                case 2 -> SkyMachineBlockEntity.this.secondaryStat();
+                default -> SkyMachineBlockEntity.this.countdown();
             };
         }
 
@@ -56,6 +61,21 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
     public static boolean canRun(Level level, BlockPos pos) {
         return pos.getY() >= SliServerConfig.skyHeight()
                 && level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY() + 1;
+    }
+
+    protected boolean operates(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos);
+    }
+
+    protected int status() {
+        return this.running() ? SkyMachineMenu.RUNNING : SkyMachineMenu.STOPPED;
+    }
+
+    protected int countdown() {
+        return 0;
+    }
+
+    protected void work(ServerLevel level, BlockPos pos) {
     }
 
     protected abstract MachineRegistry registry();
@@ -86,7 +106,8 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
         if (level.getGameTime() % CHECK_TICKS != Math.floorMod(pos.asLong(), CHECK_TICKS)) {
             return;
         }
-        boolean running = canRun(level, pos);
+        this.work(level, pos);
+        boolean running = this.operates(level, pos);
         if (running != state.getValue(SkyMachineBlock.RUNNING)) {
             level.setBlock(pos, state.setValue(SkyMachineBlock.RUNNING, running), 3);
             this.registry().changed(level, pos);
@@ -144,7 +165,11 @@ public abstract class SkyMachineBlockEntity extends BaseContainerBlockEntity {
     }
 
     @Override
+    //? if >=26.4 {
+    /*public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+    *///?} else {
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    //?}
         return this.saveCustomOnly(registries);
     }
 

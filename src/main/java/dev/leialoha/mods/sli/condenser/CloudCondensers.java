@@ -4,11 +4,14 @@ import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.machine.MachineRegistry;
 import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import dev.leialoha.mods.sli.platform.CloudClaims;
+import dev.leialoha.mods.sli.platform.CloudHoles;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.wind.WindNetworks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,7 @@ public final class CloudCondensers {
     public static final int CELLS_PER_TIER = 20;
     public static final int MAX_EXPANSIONS = 2;
     public static final int MAX_DENSITY = 3;
+    public static final int BASE_WIND = 2;
     public static final int DENSITY_LIMIT_STEP = 4;
     public static final int DENSITY_LOAD_STEP = 32;
     private static final UUID NO_OWNER = new UUID(0L, 0L);
@@ -33,6 +37,9 @@ public final class CloudCondensers {
     }
 
     private static void changed(Level level, BlockPos pos) {
+        if (level instanceof ServerLevel serverLevel) {
+            WindNetworks.invalidate(serverLevel);
+        }
         for (CloudPlatformEntity platform : level.getEntitiesOfClass(CloudPlatformEntity.class, around(pos))) {
             platform.markClaimsDirty();
         }
@@ -63,6 +70,15 @@ public final class CloudCondensers {
                 && platform.covers(platform.cellAt(pos.getX(), pos.getZ()));
     }
 
+    public static int countdownSeconds(ServerLevel level, BlockPos pos) {
+        for (CloudPlatformEntity platform : level.getEntitiesOfClass(CloudPlatformEntity.class, around(pos))) {
+            if (onPlatform(platform, pos)) {
+                return platform.main().map(CloudPlatformEntity::countdownSeconds).orElse(0);
+            }
+        }
+        return 0;
+    }
+
     public static Power power(CloudPlatformEntity main) {
         Level level = main.level();
         List<CloudPlatformEntity> family = new ArrayList<>();
@@ -70,6 +86,9 @@ public final class CloudCondensers {
         family.addAll(main.islands());
         int budget = 0;
         int density = 0;
+        int poweredBudget = 0;
+        int poweredDensity = 0;
+        boolean unknown = false;
         for (BlockPos pos : REGISTRY.loaded(level)) {
             if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof CloudCondenserBlockEntity condenser)
                     || !SkyMachineBlockEntity.canRun(level, pos)
@@ -78,8 +97,14 @@ public final class CloudCondensers {
             }
             budget += condenser.budget();
             density = Math.max(density, condenser.densities());
+            WindNetworks.Supply supply = level instanceof ServerLevel serverLevel ? WindNetworks.supply(serverLevel, pos) : WindNetworks.Supply.UNKNOWN;
+            if (supply == WindNetworks.Supply.POWERED) {
+                poweredBudget += condenser.budget();
+                poweredDensity = Math.max(poweredDensity, condenser.densities());
+            }
+            unknown |= supply == WindNetworks.Supply.UNKNOWN;
         }
-        return new Power(budget, density);
+        return new Power(budget, density, poweredBudget, poweredDensity, unknown);
     }
 
     public static List<CloudLayout.Cell> sequence(CloudPlatformEntity platform) {
@@ -130,6 +155,11 @@ public final class CloudCondensers {
                 claims.put(cell, density);
             }
         }
+        Set<CloudLayout.Cell> covered = new HashSet<>(root.cells());
+        covered.addAll(claims.keySet());
+        for (CloudLayout.Cell hole : CloudHoles.enclosed(covered)) {
+            claims.put(hole, density);
+        }
         return CloudClaims.of(claims);
     }
 
@@ -146,6 +176,9 @@ public final class CloudCondensers {
         return footprints;
     }
 
-    public record Power(int budget, int density) {
+    public record Power(int budget, int density, int poweredBudget, int poweredDensity, boolean unknown) {
+        public int heldDensity(int current) {
+            return Math.max(this.poweredDensity, Math.min(current, this.density));
+        }
     }
 }

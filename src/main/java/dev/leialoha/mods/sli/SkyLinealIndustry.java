@@ -1,11 +1,18 @@
 package dev.leialoha.mods.sli;
 
 import com.mojang.logging.LogUtils;
+import dev.leialoha.mods.sli.access.GuestLists;
+import dev.leialoha.mods.sli.flight.SkyFlight;
+import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.registry.SliBlocks;
+import dev.leialoha.mods.sli.registry.SliData;
 import dev.leialoha.mods.sli.registry.SliEntities;
 import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.registry.SliItems;
 import dev.leialoha.mods.sli.weight.CloudWeights;
+import dev.leialoha.mods.sli.weight.PlacementPreview;
+import dev.leialoha.mods.sli.weight.StressView;
+import dev.leialoha.mods.sli.web.Web;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -22,7 +29,14 @@ public final class SkyLinealIndustry {
         SliEntities.register(modBus);
         SliBlocks.register(modBus);
         SliItems.register(modBus);
+        SliData.register(modBus);
         CloudBoots.register(modBus);
+        SkyFlight.register(modBus);
+        SkyHooks.register(modBus);
+        GuestLists.register(modBus);
+        Web.register(modBus);
+        StressView.register(modBus);
+        PlacementPreview.register(modBus);
         modBus.addListener(CloudWeights::register);
         container.registerConfig(ModConfig.Type.SYNCED, SliServerConfig.SPEC);
     }

@@ -15,11 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -80,7 +78,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
     @Override
     protected AABB getBoundingBoxForCulling(CloudPlatformEntity entity, float partialTicks) {
         AABB bounds = entity.layoutBounds();
-        double reach = CloudPuffs.REACH + TetherOverlay.FLIGHT_MARGIN;
+        double reach = CloudPuffs.REACH;
         return new AABB(bounds.minX - reach, bounds.minY - CloudPuffs.DEPTH, bounds.minZ - reach,
                 bounds.maxX + reach, bounds.maxY + 2.0, bounds.maxZ + reach);
     }
@@ -97,8 +95,8 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
     static void fillSky(State state, Level level, float partialTicks) {
         state.motion = SliClientConfig.CLOUD_MOTION.getAsBoolean();
         Vector4fc tint = Minecraft.getInstance().gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.CLOUD_COLOR, partialTicks);
-        state.brightness = Mth.clamp(Math.max(tint.x(), Math.max(tint.y(), tint.z())), 0.0F, 1.0F);
-        state.storm = Mth.clamp(Math.max(level.getRainLevel(partialTicks) * RAIN_GRAY, level.getThunderLevel(partialTicks)), 0.0F, 1.0F);
+        state.brightness = Math.clamp(Math.max(tint.x(), Math.max(tint.y(), tint.z())), 0.0F, 1.0F);
+        state.storm = Math.clamp(Math.max(level.getRainLevel(partialTicks) * RAIN_GRAY, level.getThunderLevel(partialTicks)), 0.0F, 1.0F);
     }
 
     static void submitCloud(State state, PoseStack poseStack, SubmitNodeCollector collector) {
@@ -111,8 +109,8 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
                 RenderType type = state.volume.renderType(state.cameraInside);
                 CloudVolume.Encoded encoded = state.volume.volume();
                 SubmitNodeCollector.CustomGeometryRenderer box = (pose, buffer) -> drawVolumeBox(state, encoded, pose, buffer);
-                if (collector instanceof SubmitNodeStorage storage && !Minecraft.getInstance().gameRenderer.useImprovedTransparency()) {
-                    storage.order(0).afterTerrain.submit(new CustomFeatureRenderer.Submit(poseStack.last().copy(), type, box));
+                if (AfterCloudsPass.active()) {
+                    AfterCloudsPass.cloud(type, poseStack.last().copy(), box);
                 } else {
                     collector.submitCustomGeometry(poseStack, type, box);
                 }
@@ -128,7 +126,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
 
     static void drawVolumeBox(State state, CloudVolume.Encoded volume, PoseStack.Pose pose, VertexConsumer buffer) {
         Vector3f origin = pose.pose().transformPosition(state.offsetX, state.offsetY, state.offsetZ, new Vector3f());
-        int packedY = Mth.clamp(Math.round((origin.y() + ORIGIN_RANGE) * ORIGIN_SCALE), 0, ORIGIN_MAX);
+        int packedY = Math.clamp(Math.round((origin.y() + ORIGIN_RANGE) * ORIGIN_SCALE), 0, ORIGIN_MAX);
         int red = packedY >>> 16 & 0xFF;
         int green = packedY >>> 8 & 0xFF;
         int blue = packedY & 0xFF;
@@ -173,7 +171,7 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
                 (float) (position.x - cache.baseX),
                 (float) (position.y - cache.surface),
                 (float) (position.z - cache.baseZ));
-        return Mth.clamp((density - CloudMesher.MIST_ISO) / (CloudMesher.SOLID_ISO - CloudMesher.MIST_ISO), 0.0F, 1.0F);
+        return Math.clamp((density - CloudMesher.MIST_ISO) / (CloudMesher.SOLID_ISO - CloudMesher.MIST_ISO), 0.0F, 1.0F);
     }
 
     public static void releaseStale(Level level) {
@@ -267,6 +265,6 @@ public final class CloudPlatformRenderer extends EntityRenderer<CloudPlatformEnt
         float offsetX;
         float offsetY;
         float offsetZ;
-        final TetherOverlay overlay = new TetherOverlay();
+        final CloudOutline overlay = new CloudOutline();
     }
 }

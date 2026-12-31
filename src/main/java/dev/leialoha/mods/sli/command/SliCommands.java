@@ -4,14 +4,18 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
-import dev.leialoha.mods.sli.island.IslandCapture;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
+import dev.leialoha.mods.sli.visit.Invites;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+//? if >=26.4 {
+/*import net.minecraft.commands.CommandPermissionLevels;
+*///?}
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -33,8 +37,15 @@ public final class SliCommands {
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal(SkyLinealIndustry.MOD_ID)
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.literal("visit")
+                        .then(Commands.argument("host", UuidArgument.uuid())
+                                .executes(context -> Invites.accept(context.getSource().getPlayerOrException(), UuidArgument.getUuid(context, "host")) ? 1 : 0)))
                 .then(Commands.literal("platform")
+                        //? if >=26.4 {
+                        /*.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                        *///?} else {
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        //?}
                         .then(Commands.literal("create")
                                 .executes(context -> create(context, context.getSource().getPlayerOrException()))
                                 .then(Commands.argument("player", EntityArgument.player())
@@ -47,7 +58,7 @@ public final class SliCommands {
         CommandSourceStack source = context.getSource();
         CloudPlatforms.Outcome outcome = CloudPlatforms.create(player, SliServerConfig.skyHeight(), placed -> reportPlaced(source, player, placed));
         if (!outcome.succeeded()) {
-            source.sendFailure(refusal(outcome));
+            source.sendFailure(outcome.refusal());
             return 0;
         }
         if (outcome.platform() != null) {
@@ -58,7 +69,7 @@ public final class SliCommands {
 
     private static void reportPlaced(CommandSourceStack source, ServerPlayer player, CloudPlatforms.Outcome placed) {
         if (!placed.succeeded()) {
-            source.sendFailure(refusal(placed));
+            source.sendFailure(placed.refusal());
             return;
         }
         source.sendSuccess(() -> Component.translatable(
@@ -79,7 +90,7 @@ public final class SliCommands {
                 .map(platform -> {
                     CloudPlatforms.Outcome outcome = CloudPlatforms.dissolve(platform, SliServerConfig.skyHeight());
                     if (!outcome.succeeded()) {
-                        source.sendFailure(refusal(outcome));
+                        source.sendFailure(outcome.refusal());
                         return 0;
                     }
                     source.sendSuccess(() -> Component.translatable("commands.sli.platform.dissolve", formatPos(platform.position())), true);
@@ -108,22 +119,6 @@ public final class SliCommands {
             source.sendSuccess(() -> Component.translatable("commands.sli.platform.list.entry", owner, formatPos(platform.position())), false);
         }
         return platforms.size();
-    }
-
-    private static Component refusal(CloudPlatforms.Outcome outcome) {
-        String at = outcome.at() == null ? "" : outcome.at().toShortString();
-        return switch (outcome.problem()) {
-            case GROUND -> Component.translatable("sli.island.refused.ground", at, SliServerConfig.skyHeight());
-            case TOO_FAR -> Component.translatable("sli.island.refused.too_far", at, IslandCapture.MAX_DISTANCE);
-            case TOO_LARGE -> Component.translatable("sli.island.refused.too_large", IslandCapture.MAX_BLOCKS);
-            case UNLOADED -> Component.translatable("sli.island.refused.unloaded", at);
-            case ALREADY_SAVED -> Component.translatable("sli.island.refused.already_saved");
-            case BUSY -> Component.translatable("sli.island.refused.busy");
-            case UNWRITABLE -> Component.translatable("sli.island.refused.unwritable");
-            case UNREADABLE -> Component.translatable("sli.island.refused.unreadable");
-            case OBSTRUCTED -> Component.translatable("sli.island.refused.obstructed", at);
-            case NONE -> Component.empty();
-        };
     }
 
     private static String formatPos(Vec3 pos) {

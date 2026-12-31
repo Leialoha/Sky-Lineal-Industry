@@ -1,0 +1,42 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "sli:breeze_transformer",
+                "state": {
+                  "running": "true"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_components",
+                "components": {
+                  "minecraft:block_state": {
+                    "running": "true"
+                  }
+                }
+              },
+              "name": "sli:breeze_transformer"
+            },
+            {
+              "type": "minecraft:item",
+              "name": "sli:breeze_transformer"
+            }
+          ]
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "sli:blocks/breeze_transformer"
+}

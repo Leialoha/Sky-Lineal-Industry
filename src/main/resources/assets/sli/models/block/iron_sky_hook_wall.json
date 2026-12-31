@@ -1,0 +1,7 @@
+{
+  "parent": "sli:block/sky_hook_wall",
+  "textures": {
+    "metal": "sli:block/iron_sky_hook",
+    "particle": "sli:block/iron_sky_hook"
+  }
+}

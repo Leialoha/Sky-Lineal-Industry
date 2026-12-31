@@ -3,10 +3,19 @@ package dev.leialoha.mods.sli.client;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.boots.BootsChargePayload;
 import dev.leialoha.mods.sli.boots.CloudBoots;
+import dev.leialoha.mods.sli.bottle.CloudCreation;
+import dev.leialoha.mods.sli.web.Web;
+//? if <26.4 {
 import net.minecraft.client.DeltaTracker;
+//?}
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
+//? if >=26.4 {
+/*import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiPipeline;
+*///?} else {
 import net.minecraft.client.renderer.RenderPipelines;
+//?}
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -17,8 +26,13 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+//? if >=26.4 {
+/*import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+*///?} else {
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+//?}
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 @EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID, value = Dist.CLIENT)
@@ -37,9 +51,15 @@ public final class CloudBootsClient {
     }
 
     @SubscribeEvent
+    //? if >=26.4 {
+    /*static void onRegisterLayers(RegisterHudLayersEvent event) {
+        event.registerAbove(VanillaHudLayers.CONTEXTUAL_INFO_BAR, SkyLinealIndustry.id("boots_charge"), CloudBootsClient::renderBar);
+    }
+    *///?} else {
     static void onRegisterLayers(RegisterGuiLayersEvent event) {
         event.registerAbove(VanillaGuiLayers.CONTEXTUAL_INFO_BAR, SkyLinealIndustry.id("boots_charge"), CloudBootsClient::renderBar);
     }
+    //?}
 
     @SubscribeEvent
     static void onMovementInput(MovementInputUpdateEvent event) {
@@ -68,7 +88,7 @@ public final class CloudBootsClient {
             event.getInput().keyPresses = withJump(keys, false);
             return;
         }
-        if (pressed && player.onGround()) {
+        if (pressed && player.onGround() && (!CloudCreation.onACloud(player) || Web.aimed(player).isPresent())) {
             armed = true;
             return;
         }
@@ -108,17 +128,37 @@ public final class CloudBootsClient {
         player.level().addParticle(ParticleTypes.CLOUD, x, player.getY() + 0.05, z, 0.0, 0.02, 0.0);
     }
 
+    //? if >=26.4 {
+    /*private static void renderBar(GuiGraphicsExtractor graphics) {
+        if (!charging) {
+            return;
+        }
+        float partial = chargeTicks >= CloudBoots.CHARGE_TICKS ? 0.0F : Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        int progress = barProgress(partial);
+        int left = (graphics.guiWidth() - BAR_WIDTH) / 2;
+        int top = graphics.guiHeight() - 24 - BAR_HEIGHT;
+        graphics.blitSprite(GuiPipeline.TEXTURED, BAR_BACKGROUND, left, top, BAR_WIDTH, BAR_HEIGHT);
+        if (progress > 0) {
+            graphics.blitSprite(GuiPipeline.TEXTURED, BAR_PROGRESS, BAR_WIDTH, BAR_HEIGHT, 0, 0, left, top, progress, BAR_HEIGHT);
+        }
+    }
+    *///?} else {
     private static void renderBar(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         if (!charging) {
             return;
         }
+        float partial = chargeTicks >= CloudBoots.CHARGE_TICKS ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(false);
+        int progress = barProgress(partial);
         int left = (graphics.guiWidth() - BAR_WIDTH) / 2;
         int top = graphics.guiHeight() - 24 - BAR_HEIGHT;
-        float partial = chargeTicks >= CloudBoots.CHARGE_TICKS ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(false);
-        int progress = Mth.floor(Mth.clamp((chargeTicks + partial) / CloudBoots.CHARGE_TICKS, 0.0F, 1.0F) * (BAR_WIDTH + 1));
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BAR_BACKGROUND, left, top, BAR_WIDTH, BAR_HEIGHT);
         if (progress > 0) {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BAR_PROGRESS, BAR_WIDTH, BAR_HEIGHT, 0, 0, left, top, progress, BAR_HEIGHT);
         }
+    }
+    //?}
+
+    private static int barProgress(float partial) {
+        return Mth.floor(Math.clamp((chargeTicks + partial) / CloudBoots.CHARGE_TICKS, 0.0F, 1.0F) * (BAR_WIDTH + 1));
     }
 }

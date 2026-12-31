@@ -265,7 +265,7 @@ final class CloudMesher {
         void clampTop() {
             for (int j = 0; j < this.sizeY; j++) {
                 float y = this.position(j, this.originY);
-                float t = Mth.clamp((TOP_LIMIT - y) / TOP_SOFTNESS, 0.0F, 1.0F);
+                float t = Math.clamp((TOP_LIMIT - y) / TOP_SOFTNESS, 0.0F, 1.0F);
                 float scale = t * t * (3.0F - 2.0F * t);
                 if (scale >= 1.0F) {
                     continue;

@@ -5,14 +5,17 @@ import dev.leialoha.mods.sli.machine.SkyMachineBlockEntity;
 import dev.leialoha.mods.sli.machine.SkyMachineMenu;
 import dev.leialoha.mods.sli.registry.SliBlocks;
 import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.wind.WindConsumer;
+import dev.leialoha.mods.sli.wind.WindNetworks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
+public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity implements WindConsumer {
     public static final int SLOTS = 4;
 
     public CloudCondenserBlockEntity(BlockPos pos, BlockState state) {
@@ -33,6 +36,34 @@ public final class CloudCondenserBlockEntity extends SkyMachineBlockEntity {
 
     public int budget() {
         return CloudCondensers.CELLS_PER_TIER * (1 + this.expansions());
+    }
+
+    @Override
+    public int windDemand() {
+        return CloudCondensers.BASE_WIND + this.expansions() + this.densities();
+    }
+
+    @Override
+    public boolean wantsWind(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos);
+    }
+
+    @Override
+    protected boolean operates(ServerLevel level, BlockPos pos) {
+        return canRun(level, pos) && WindNetworks.supply(level, pos) == WindNetworks.Supply.POWERED;
+    }
+
+    @Override
+    protected int status() {
+        if (this.running()) {
+            return SkyMachineMenu.RUNNING;
+        }
+        return this.level != null && canRun(this.level, this.worldPosition) ? SkyMachineMenu.NO_WIND : SkyMachineMenu.STOPPED;
+    }
+
+    @Override
+    protected int countdown() {
+        return !this.running() && this.level instanceof ServerLevel serverLevel ? CloudCondensers.countdownSeconds(serverLevel, this.worldPosition) : 0;
     }
 
     @Override

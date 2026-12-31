@@ -2,7 +2,6 @@ package dev.leialoha.mods.sli.island;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.condenser.CloudCondensers;
-import dev.leialoha.mods.sli.tether.SkyTethers;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.weight.CloudGravity;
 import java.io.IOException;
@@ -39,13 +38,16 @@ public final class IslandJobs {
             if (job instanceof BreakJob breaking && breaking.level == level && breaking.remaining.contains(pos)) {
                 return true;
             }
+            if (job instanceof BuildJob building && building.level == level && building.positions.contains(pos)) {
+                return true;
+            }
         }
         return false;
     }
 
-    public static void startBreak(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, BlockPos anchor, List<BlockPos> blocks, @Nullable Runnable then) {
+    public static void startBreak(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, int density, BlockPos anchor, List<BlockPos> blocks, @Nullable Runnable then) {
         Random random = new Random(level.getRandom().nextLong());
-        JOBS.put(owner, new BreakJob(level, owner, platform, layout, grown, anchor, IslandSchedule.breakOrder(blocks, random), then));
+        JOBS.put(owner, new BreakJob(level, owner, platform, layout, grown, density, anchor, IslandSchedule.breakOrder(blocks, random), then));
     }
 
     public static void startBuild(ServerLevel level, UUID owner, BlockPos anchor, SavedIsland island) {
@@ -118,16 +120,18 @@ public final class IslandJobs {
         private final Entity platform;
         private final CloudLayout layout;
         private final int grown;
+        private final int density;
         private final BlockPos anchor;
         private final List<SavedIsland.Entry> removed = new ArrayList<>();
         private final Set<BlockPos> remaining;
         private final @Nullable Runnable then;
 
-        BreakJob(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, BlockPos anchor, List<BlockPos> order, @Nullable Runnable then) {
+        BreakJob(ServerLevel level, UUID owner, Entity platform, CloudLayout layout, int grown, int density, BlockPos anchor, List<BlockPos> order, @Nullable Runnable then) {
             super(level, owner, order);
             this.platform = platform;
             this.layout = layout;
             this.grown = grown;
+            this.density = density;
             this.anchor = anchor;
             this.then = then;
             this.remaining = new HashSet<>(order);
@@ -149,7 +153,7 @@ public final class IslandJobs {
                 if (this.removed.isEmpty()) {
                     Islands.forget(this.level.getServer(), this.owner);
                 } else {
-                    Islands.save(this.level.getServer(), this.owner, new SavedIsland(this.layout, this.removed, this.grown));
+                    Islands.save(this.level.getServer(), this.owner, new SavedIsland(this.layout, this.removed, this.grown, this.density));
                 }
             } catch (IOException exception) {
                 SkyLinealIndustry.LOGGER.error("Could not rewrite the island of {}; the snapshot taken before dissolving is kept", this.owner, exception);
@@ -163,10 +167,14 @@ public final class IslandJobs {
 
     private static final class BuildJob extends Job<SavedIsland.Entry> {
         private final BlockPos anchor;
+        private final Set<BlockPos> positions = new HashSet<>();
 
         BuildJob(ServerLevel level, UUID owner, BlockPos anchor, List<SavedIsland.Entry> order) {
             super(level, owner, order);
             this.anchor = anchor;
+            for (SavedIsland.Entry entry : order) {
+                this.positions.add(anchor.offset(entry.offset()));
+            }
         }
 
         @Override
@@ -185,7 +193,6 @@ public final class IslandJobs {
             for (SavedIsland.Entry entry : this.order) {
                 placed.add(this.anchor.offset(entry.offset()));
             }
-            SkyTethers.settle(this.level, placed);
             CloudCondensers.settle(this.level, placed);
             for (SavedIsland.Entry entry : this.order) {
                 CloudGravity.queue(this.level, this.anchor.offset(entry.offset()));

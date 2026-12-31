@@ -6,13 +6,20 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+//? if >=26.4 {
+/*import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import org.jspecify.annotations.Nullable;
+*///?} else {
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.oit.OitPipelineSet;
+//?}
 
 public final class SliRenderPipelines {
     private static final Identifier SHADER = SkyLinealIndustry.id("core/cloud_volume");
@@ -25,6 +32,40 @@ public final class SliRenderPipelines {
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .buildSnippet();
 
+    //? if >=26.4 {
+    /*private static final Identifier VOLUME_ID = SkyLinealIndustry.id("cloud_volume");
+
+    private SliRenderPipelines() {
+    }
+
+    static RenderPipeline volume(boolean inside) {
+        return volume(inside, null);
+    }
+
+    static RenderPipeline volume(boolean inside, @Nullable OitStage stage) {
+        return RenderPipelines.dynamicPipeline(new VolumeParameters(inside, stage), VOLUME_ID, parameters -> RenderPipelines.finishDynamicPipeline(
+                RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, VOLUME_SNIPPET).withCull(!inside),
+                VOLUME_ID,
+                true,
+                stage,
+                builder -> builder.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                        .withDepthStencilState(new DepthStencilState(inside ? CompareOp.ALWAYS_PASS : CompareOp.GREATER_THAN_OR_EQUAL, false)),
+                null,
+                null,
+                null,
+                inside ? "inside" : null));
+    }
+
+    public static void register(RegisterRenderPipelinesEvent event) {
+        event.registerDynamicPipelines((registrar, context) -> {
+            registrar.registerOit(stage -> volume(false, stage));
+            registrar.registerOit(stage -> volume(true, stage));
+        });
+    }
+
+    private record VolumeParameters(boolean inside, @Nullable OitStage stage) {
+    }
+    *///?} else {
     public static final RenderPipeline CLOUD_VOLUME = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, VOLUME_SNIPPET)
             .withLocation(SkyLinealIndustry.id("pipeline/cloud_volume"))
             .withCull(true)
@@ -58,10 +99,19 @@ public final class SliRenderPipelines {
     private SliRenderPipelines() {
     }
 
+    static RenderPipeline volume(boolean inside) {
+        return inside ? CLOUD_VOLUME_INSIDE : CLOUD_VOLUME;
+    }
+
+    static OitPipelineSet oitVolume(boolean inside) {
+        return inside ? OIT_CLOUD_VOLUME_INSIDE : OIT_CLOUD_VOLUME;
+    }
+
     public static void register(RegisterRenderPipelinesEvent event) {
         event.registerPipeline(CLOUD_VOLUME);
         event.registerPipeline(CLOUD_VOLUME_INSIDE);
         event.registerOitPipelineSet(OIT_CLOUD_VOLUME);
         event.registerOitPipelineSet(OIT_CLOUD_VOLUME_INSIDE);
     }
+    //?}
 }
