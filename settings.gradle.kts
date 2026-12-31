@@ -19,10 +19,12 @@ stonecutter {
     }
 }
 
-includeBuild("testkit") {
-    dependencySubstitution {
-        for (version in minecraftVersions) {
-            substitute(module("dev.silentsean.mod:testkit-$version")).using(project(":$version"))
+if (file("testkit/settings.gradle.kts").exists()) {
+    includeBuild("testkit") {
+        dependencySubstitution {
+            for (version in minecraftVersions) {
+                substitute(module("dev.silentsean.mod:testkit-$version")).using(project(":$version"))
+            }
         }
     }
 }
