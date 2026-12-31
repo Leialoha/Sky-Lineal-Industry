@@ -4,6 +4,8 @@ license="${mod_license}"
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+iconFile="${mod_id}:icon.png"
+iconBlur=true
 description='''
 Build, live and travel in the sky: sky islands, cloud platforms and the machines to run them.
 '''
