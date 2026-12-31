@@ -46,3 +46,6 @@ docs/PROJECT.md
 
 ### Game logs from dev runs
 logs/
+
+### Update server key
+mod_update_api_key.txt

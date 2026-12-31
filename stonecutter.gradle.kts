@@ -1,6 +1,7 @@
 plugins {
     id("dev.kikugie.stonecutter")
     id("net.neoforged.moddev") version "2.0.151" apply false
+    id("dev.leialoha.publish") apply false
 }
 
 stonecutter active "26.3"

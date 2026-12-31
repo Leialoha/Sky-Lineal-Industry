@@ -3,6 +3,7 @@ plugins {
     `maven-publish`
     idea
     id("net.neoforged.moddev")
+    id("dev.leialoha.publish")
 }
 
 val minecraftVersion = sc.current.version
@@ -210,6 +211,14 @@ publishing {
     }
 }
 
+modUpdate {
+    serverURL = property("mod_update_url") as String
+    modID = modId
+    modVersion = property("mod_version") as String
+    changelogFile = rootProject.file("changelog.md")
+    releaseType = property("mod_release_type") as String
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release = javaVersion
@@ -222,8 +231,10 @@ idea {
     }
 }
 
-tasks.named("check") {
-    dependsOn(tasks.named("compileGametestJava"))
+if (rootProject.file("testkit/settings.gradle.kts").exists()) {
+    tasks.named("check") {
+        dependsOn(tasks.named("compileGametestJava"))
+    }
 }
 
 tasks.matching { it.name == "runGameTestClient" }.configureEach {

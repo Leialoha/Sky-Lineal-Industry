@@ -2,6 +2,8 @@ package dev.leialoha.mods.sli.bottle;
 
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.access.Access;
+import dev.leialoha.mods.sli.access.CloudAccess;
 import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.island.IslandJobs;
 import dev.leialoha.mods.sli.island.Islands;
@@ -17,7 +19,9 @@ import dev.leialoha.mods.sli.hook.SkyHooks;
 import dev.leialoha.mods.sli.visit.Visits;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +31,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -39,6 +44,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -67,6 +73,8 @@ public final class CloudCreation {
     private static final double STALL_SPEED = 0.01;
     private static final double LANDING_HEIGHT = 64.0;
     private static final double CLOUD_SEARCH = 48.0;
+    public static final int CLOUD_GAP = CloudAccess.MARGIN * 2;
+    private static final int CELL = (int) CloudLayout.CELL_SIZE;
     public static final double ARRIVAL_DROP = 16.0;
     private static final double VISIT_RISE = 24.0;
     private static final int SWIRL_POINTS = 6;
@@ -156,29 +164,79 @@ public final class CloudCreation {
         if (!openSkyAbove(player)) {
             return refuse(player, "no_sky");
         }
-        if (CloudsDimension.is(player.level()) && home(player).isEmpty()) {
+        if (target(player).isPresent() || home(player).isPresent()) {
+            return true;
+        }
+        if (CloudsDimension.is(player.level())) {
             return refuse(player, "not_here");
         }
-        return true;
+        try {
+            CloudLayout layout = layout(player.level(), owner);
+            return !crowded(player.level(), owner, layout, CloudPlatforms.anchorFor(player.getX(), player.getY(), player.getZ())) || refuse(player, "too_close");
+        } catch (IOException | RuntimeException exception) {
+            SkyLinealIndustry.LOGGER.error("Could not read the saved island of {}", owner, exception);
+            return true;
+        }
     }
 
-    private static Optional<BlockPos> home(ServerPlayer player) {
+    private static Optional<CloudHomes.Home> home(ServerPlayer player) {
         return CloudHomes.get(player.level().getServer()).find(player.getUUID());
     }
 
     private static void launch(ServerPlayer player, boolean tookBottle) {
         ServerLevel level = player.level();
         UUID owner = player.getUUID();
-        CloudPlatformEntity target = CloudPlatforms.all(level).stream()
-                .filter(platform -> platform.owner().filter(owner::equals).isPresent())
-                .findFirst()
-                .orElse(null);
-        BlockPos home = target == null ? home(player).orElse(null) : null;
+        CloudPlatformEntity target = target(player).orElse(null);
+        BlockPos home = target == null ? home(player).map(CloudHomes.Home::anchor).orElse(null) : null;
         if (target != null || home != null) {
             ReturnPoint.save(player);
         }
         Visits.end(player);
         start(player, new Session(owner, level, player.getY(), tookBottle, target, home));
+    }
+
+    private static Optional<CloudPlatformEntity> target(ServerPlayer player) {
+        List<CloudPlatformEntity> near = CloudPlatforms.all(player.level()).stream()
+                .filter(platform -> !platform.isRemoved() && !platform.fading() && withinReach(player, platform))
+                .toList();
+        return near.stream()
+                .filter(platform -> platform.owner().filter(player.getUUID()::equals).isPresent())
+                .findFirst()
+                .or(() -> near.stream()
+                        .filter(platform -> platform.guard().owner().filter(owner -> !owner.equals(player.getUUID())).isPresent())
+                        .filter(platform -> platform.surfaceY() > player.getY() && CloudAccess.of(player, platform).allows(Access.VISIT))
+                        .min(Comparator.comparingDouble(platform -> platform.position().subtract(player.position()).horizontalDistanceSqr())));
+    }
+
+    private static CloudLayout layout(ServerLevel level, UUID owner) throws IOException {
+        return Islands.load(level, owner)
+                .map(SavedIsland::layout)
+                .filter(saved -> !saved.cells().isEmpty())
+                .orElseGet(() -> CloudLayout.generate(level.getSeed(), owner));
+    }
+
+    private static boolean crowded(ServerLevel level, UUID owner, CloudLayout layout, BlockPos anchor) {
+        return CloudPlatforms.all(level).stream()
+                .filter(cloud -> !cloud.isRemoved() && !cloud.fading() && cloud.guard().owner().filter(owner::equals).isEmpty())
+                .anyMatch(cloud -> tooClose(layout, anchor, cloud.layout(), cloud.anchor()));
+    }
+
+    private static boolean tooClose(CloudLayout layout, BlockPos anchor, CloudLayout other, BlockPos otherAnchor) {
+        for (CloudLayout.Cell a : layout.cells()) {
+            int x = anchor.getX() + a.x() * CELL;
+            int z = anchor.getZ() + a.z() * CELL;
+            for (CloudLayout.Cell b : other.cells()) {
+                if (Math.abs(x - otherAnchor.getX() - b.x() * CELL) < CLOUD_GAP + CELL && Math.abs(z - otherAnchor.getZ() - b.z() * CELL) < CLOUD_GAP + CELL) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean withinReach(ServerPlayer player, CloudPlatformEntity platform) {
+        AABB reach = platform.layoutBounds().inflate(CLOUD_SEARCH, 0.0, CLOUD_SEARCH);
+        return reach.contains(player.getX(), platform.getY(), player.getZ());
     }
 
     private static void start(ServerPlayer player, Session session) {
@@ -277,14 +335,16 @@ public final class CloudCreation {
             }
             return;
         }
-        ServerLevel clouds = session.visiting() ? session.destination : CloudsDimension.get(player.level().getServer());
-        BlockPos home = session.visiting() ? session.home : home(player).orElse(null);
+        CloudHomes.Home own = session.visiting() ? null : home(player).orElse(null);
+        ServerLevel clouds = own == null ? session.destination : player.level().getServer().getLevel(own.dimension());
+        BlockPos home = session.visiting() ? session.home : own == null ? null : own.anchor();
         if (clouds == null || home == null) {
             missed(session, player);
             return;
         }
         double x = home.getX() + CloudLayout.CELL_SIZE / 2.0;
         double z = home.getZ() + CloudLayout.CELL_SIZE / 2.0;
+        clouds.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(home), 2);
         clouds.getChunkAt(home);
         double y = Math.max(home.getY(), clouds.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z))) + ARRIVAL_DROP;
         TeleportTransition arrival = new TeleportTransition(clouds, new Vec3(x, y, z), Vec3.ZERO, player.getYRot(), player.getXRot(), TeleportTransition.DO_NOTHING);
@@ -314,7 +374,7 @@ public final class CloudCreation {
             return;
         }
         if (!session.visiting() && session.level.areEntitiesLoaded(ChunkPos.pack(session.home))) {
-            CloudHomes.get(session.level.getServer()).forget(session.owner, session.home);
+            CloudHomes.get(session.level.getServer()).forget(session.owner, new CloudHomes.Home(session.level.dimension(), session.home));
             session.lost = true;
         }
         missed(session, player);
@@ -384,14 +444,14 @@ public final class CloudCreation {
         CloudLayout generated = CloudLayout.generate(level.getSeed(), session.owner);
         if (session.layout == null) {
             try {
-                session.layout = Islands.load(level, session.owner)
-                        .map(SavedIsland::layout)
-                        .filter(saved -> !saved.cells().isEmpty())
-                        .orElse(generated);
+                session.layout = layout(level, session.owner);
             } catch (IOException | RuntimeException exception) {
                 SkyLinealIndustry.LOGGER.error("Could not read the saved island of {}", session.owner, exception);
                 return false;
             }
+        }
+        if (crowded(level, session.owner, session.layout, anchor)) {
+            return refuse(player, "too_close");
         }
         if (!spaceIsClear(level, session.layout, anchor, Mth.floor(player.getY()) + 1)) {
             return false;
@@ -533,9 +593,8 @@ public final class CloudCreation {
                 endBoost(session, player);
                 removeOurEffect(player, MobEffects.SLOW_FALLING);
                 dissolve(session);
-                if (session.returnsBottle()) {
-                    ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
-                    player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), bottle));
+                if (session.tookBottle) {
+                    drop(player, session.bottleBack(false));
                 }
             }
         }
@@ -589,12 +648,20 @@ public final class CloudCreation {
             *///?} else {
             player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 1.0F, 0.8F);
             //?}
-        } else if (session.returnsBottle()) {
-            ItemStack bottle = new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get());
-            if (!player.getInventory().add(bottle)) {
-                player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), bottle));
-            }
         }
+        if (session.tookBottle) {
+            give(player, session.bottleBack(success));
+        }
+    }
+
+    public static void give(ServerPlayer player, ItemStack stack) {
+        if (!player.getInventory().add(stack)) {
+            drop(player, stack);
+        }
+    }
+
+    private static void drop(ServerPlayer player, ItemStack stack) {
+        player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), stack));
     }
 
     private static boolean hasOurEffect(ServerPlayer player, Holder<MobEffect> effect) {
@@ -657,8 +724,9 @@ public final class CloudCreation {
             return this.destination != null;
         }
 
-        boolean returnsBottle() {
-            return this.tookBottle && (this.mode == Mode.CREATE || this.lost);
+        ItemStack bottleBack(boolean success) {
+            boolean unused = !success && (this.mode == Mode.CREATE || this.lost);
+            return new ItemStack(unused ? SliItems.CLOUD_IN_A_BOTTLE.get() : Items.GLASS_BOTTLE);
         }
     }
 }

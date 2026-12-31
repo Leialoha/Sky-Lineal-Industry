@@ -40,6 +40,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
@@ -134,6 +135,7 @@ public final class WebGameTests {
                 .thenExecute(() -> {
                     helper.assertTrue(Visits.of(guest).isEmpty(), "the visit went on at home");
                     helper.assertValueEqual(bottles(guest), 1, "bottles after both trips");
+                    helper.assertValueEqual(guest.getInventory().countItem(Items.GLASS_BOTTLE), 2, "glass bottles after both trips");
                     clean(level, own, id);
                     clean(clouds, far, hostId);
                 })

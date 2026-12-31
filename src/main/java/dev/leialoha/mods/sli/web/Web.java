@@ -28,6 +28,7 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -262,6 +263,7 @@ public final class Web {
             ItemStack stack = inventory.getItem(slot);
             if (stack.is(SliItems.CLOUD_IN_A_BOTTLE.get())) {
                 stack.shrink(1);
+                CloudCreation.give(player, new ItemStack(Items.GLASS_BOTTLE));
                 return true;
             }
         }
