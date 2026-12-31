@@ -1,5 +1,6 @@
 package dev.leialoha.mods.sli.gametest;
 
+import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.access.Access;
@@ -43,6 +44,7 @@ public final class CloudsGameTests {
             new CloudLayout.Cell(0, 2), new CloudLayout.Cell(1, 2), new CloudLayout.Cell(2, 2)));
 
     private static final long LOADING_MILLIS = 10L;
+    private static final double FAR = 1000.0;
 
     private CloudsGameTests() {
     }
@@ -133,7 +135,7 @@ public final class CloudsGameTests {
                     helper.assertValueEqual(key(CloudMoves.start(owner, anchor)), "", "refusal with 15 spare wind");
                     helper.assertValueEqual(CloudMoves.secondsLeft(id), 10, "seconds left");
                 })
-                .thenWaitUntil(() -> patient(helper, find(clouds, id).isPresent(), "the cloud did not arrive"))
+                .thenWaitUntil(() -> patient(helper, find(clouds, id).isPresent(), "the cloud did not arrive, countdown at " + CloudMoves.secondsLeft(id)))
                 .thenExecute(() -> {
                     CloudPlatformEntity moved = find(clouds, id).orElseThrow();
                     helper.assertValueEqual(moved.anchor(), anchor, "anchor");
@@ -146,7 +148,7 @@ public final class CloudsGameTests {
                     helper.assertTrue(owner.level() == clouds && visitor.level() == clouds, "a rider stayed behind");
                     helper.assertTrue(owner.position().distanceTo(stand) < 0.01, "the owner moved on the cloud: " + owner.position());
                     helper.assertTrue(stranger.level() == level, "a stranger came along");
-                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(anchor), "remembered place");
+                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(new CloudHomes.Home(CloudsDimension.LEVEL, anchor)), "remembered place");
                 })
                 .thenIdle(60)
                 .thenExecute(() -> {
@@ -159,7 +161,7 @@ public final class CloudsGameTests {
                     helper.assertTrue(level.getBlockEntity(chest) instanceof ChestBlockEntity kept && kept.getItem(3).getCount() == 5, "the chest came back without its items");
                     helper.assertTrue(clouds.getBlockState(chest).isAir(), "the chest was copied");
                     helper.assertTrue(owner.level() == level && visitor.level() == level, "a rider did not come back");
-                    helper.assertTrue(CloudHomes.get(level.getServer()).find(id).isEmpty(), "the old place is still remembered");
+                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(new CloudHomes.Home(level.dimension(), anchor)), "remembered place after coming back");
                     clear(level, anchor);
                     find(level, id).ifPresent(CloudPlatformEntity::discard);
                 })
@@ -188,7 +190,7 @@ public final class CloudsGameTests {
                         grown[0] = cloud.grown();
                         grown[1] = cloud.familyDensity();
                     }
-                    patient(helper, find(clouds, id).isPresent(), "the cloud did not arrive");
+                    patient(helper, find(clouds, id).isPresent(), "the cloud did not arrive, countdown at " + CloudMoves.secondsLeft(id));
                 })
                 .thenExecute(() -> {
                     CloudPlatformEntity moved = find(clouds, id).orElseThrow();
@@ -259,7 +261,7 @@ public final class CloudsGameTests {
         helper.startSequence()
                 .thenWaitUntil(() -> patient(helper, find(clouds, id).isEmpty(), "the cloud stayed loaded"))
                 .thenExecute(() -> {
-                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(anchor), "remembered place of an unloaded cloud");
+                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(new CloudHomes.Home(CloudsDimension.LEVEL, anchor)), "remembered place of an unloaded cloud");
                     helper.assertTrue(CloudCreation.startWithoutBottle(owner), "the launch was refused");
                     helper.assertValueEqual(CloudCreation.mode(id), Optional.of(CloudCreation.Mode.TRAVEL), "launch");
                 })
@@ -290,6 +292,64 @@ public final class CloudsGameTests {
                     leave(helper, owner);
                 })
                 .thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/empty_32x16x32", batch = "sli.clouds_far_launch", timeoutTicks = 1200, skyAccess = true)
+    public static void launchReachesAFarOverworldCloud(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer owner = survivor(helper);
+        UUID id = owner.getUUID();
+        Vec3 start = helper.absoluteVec(new Vec3(3.5, 2.0, 3.5));
+        BlockPos far = BlockPos.containing(start.x + FAR, 220.0, start.z + FAR);
+        level.getChunkAt(far);
+        CloudPlatformEntity cloud = CloudPlatforms.spawn(level, id, NINE, far.getX(), far.getY(), far.getZ());
+        BlockPos anchor = cloud.anchor();
+        UUID entity = cloud.getUUID();
+        CloudHomes.Home home = new CloudHomes.Home(level.dimension(), anchor);
+        owner.setPos(start);
+        helper.startSequence()
+                .thenExecute(() -> {
+                    helper.assertTrue(CloudCreation.startWithoutBottle(owner), "the launch towards a loaded cloud was refused");
+                    helper.assertValueEqual(CloudCreation.mode(id), Optional.of(CloudCreation.Mode.TRAVEL), "launch towards a loaded cloud");
+                })
+                .thenWaitUntil(() -> rise(helper, owner, anchor))
+                .thenExecute(() -> {
+                    owner.setPos(anchor.getX() + 1.0, anchor.getY(), anchor.getZ() + 1.0);
+                    owner.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.mode(id).isEmpty(), "the first trip did not end on the cloud"))
+                .thenExecute(() -> owner.teleportTo(level, start.x, start.y, start.z, java.util.Set.of(), 0.0F, 0.0F, true))
+                .thenWaitUntil(() -> patient(helper, find(level, id).isEmpty(), "the cloud stayed loaded"))
+                .thenExecute(() -> {
+                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(home), "remembered place of an unloaded cloud");
+                    CloudPlatforms.Outcome outcome = CloudPlatforms.create(owner, 200, placed -> {
+                    });
+                    helper.assertValueEqual(outcome.problem(), CloudPlatforms.Problem.ELSEWHERE, "problem of creating a second cloud");
+                    helper.assertTrue(CloudCreation.startWithoutBottle(owner), "the launch was refused");
+                    helper.assertValueEqual(CloudCreation.mode(id), Optional.of(CloudCreation.Mode.TRAVEL), "launch towards an unloaded cloud");
+                })
+                .thenWaitUntil(() -> rise(helper, owner, anchor))
+                .thenWaitUntil(() -> patient(helper, find(level, id).isPresent(), "the cloud did not load again"))
+                .thenExecute(() -> {
+                    helper.assertValueEqual(find(level, id).orElseThrow().getUUID(), entity, "cloud at the end of the launch");
+                    owner.setPos(anchor.getX() + 1.0, anchor.getY(), anchor.getZ() + 1.0);
+                    owner.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.mode(id).isEmpty(), "the trip did not end on the cloud"))
+                .thenExecute(() -> {
+                    find(level, id).ifPresent(CloudPlatformEntity::discard);
+                    helper.assertTrue(CloudHomes.get(level.getServer()).find(id).isEmpty(), "a removed cloud is still remembered");
+                    leave(helper, owner);
+                })
+                .thenSucceed();
+    }
+
+    private static void rise(GameTestHelper helper, ServerPlayer player, BlockPos anchor) {
+        boolean arrived = Math.abs(player.getX() - anchor.getX()) < 24.0 && Math.abs(player.getZ() - anchor.getZ()) < 24.0;
+        if (!arrived) {
+            player.setPos(player.getX(), player.getY() + 1.0, player.getZ());
+        }
+        helper.assertTrue(arrived, "the launch did not reach the cloud: " + player.position());
     }
 
     @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.clouds_fall", timeoutTicks = 100)
@@ -325,10 +385,13 @@ public final class CloudsGameTests {
     public static void placesAreSaved(GameTestHelper helper) {
         UUID owner = UUID.randomUUID();
         CloudHomes homes = new CloudHomes();
-        homes.record(owner, new BlockPos(1, 200, -3));
+        CloudHomes.Home home = new CloudHomes.Home(Level.OVERWORLD, new BlockPos(1, 200, -3));
+        homes.record(owner, home);
         helper.assertTrue(homes.isDirty(), "the place would not be saved");
         CloudHomes again = CloudHomes.CODEC.parse(JsonOps.INSTANCE, CloudHomes.CODEC.encodeStart(JsonOps.INSTANCE, homes).getOrThrow()).getOrThrow();
-        helper.assertValueEqual(again.find(owner), Optional.of(new BlockPos(1, 200, -3)), "place after saving and loading");
+        helper.assertValueEqual(again.find(owner), Optional.of(home), "place after saving and loading");
+        CloudHomes older = CloudHomes.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"" + owner + "\":[1,200,-3]}")).getOrThrow();
+        helper.assertValueEqual(older.find(owner), Optional.of(new CloudHomes.Home(CloudsDimension.LEVEL, new BlockPos(1, 200, -3))), "place saved by an older version");
         helper.succeed();
     }
 }

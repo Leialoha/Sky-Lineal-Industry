@@ -45,8 +45,9 @@ public final class CloudPlatforms {
                 .filter(platform -> platform.owner().filter(owner::equals).isPresent())
                 .findFirst();
         if (existing.isEmpty()) {
-            if (CloudHomes.get(level.getServer()).find(owner).isPresent()) {
-                return Outcome.failed(Problem.IN_THE_CLOUDS, null);
+            Optional<CloudHomes.Home> home = CloudHomes.get(level.getServer()).find(owner);
+            if (home.isPresent()) {
+                return Outcome.failed(home.get().inTheClouds() ? Problem.IN_THE_CLOUDS : Problem.ELSEWHERE, home.get().anchor());
             }
             if (CloudsDimension.is(level)) {
                 return Outcome.failed(Problem.NOT_HERE, null);
@@ -151,9 +152,7 @@ public final class CloudPlatforms {
         platform.setPos(anchor.getX(), anchor.getY() - CloudLayout.THICKNESS, anchor.getZ());
         platform.configure(owner, layout);
         level.addFreshEntity(platform);
-        if (CloudsDimension.is(level)) {
-            CloudHomes.get(level.getServer()).record(owner, platform.anchor());
-        }
+        CloudHomes.get(level.getServer()).record(owner, CloudHomes.Home.of(platform));
         return platform;
     }
 
@@ -182,6 +181,7 @@ public final class CloudPlatforms {
         UNREADABLE,
         OBSTRUCTED,
         IN_THE_CLOUDS,
+        ELSEWHERE,
         NOT_HERE
     }
 
@@ -211,6 +211,7 @@ public final class CloudPlatforms {
                 case UNREADABLE -> Component.translatable("sli.island.refused.unreadable");
                 case OBSTRUCTED -> Component.translatable("sli.island.refused.obstructed", where);
                 case IN_THE_CLOUDS -> Component.translatable("sli.island.refused.in_the_clouds");
+                case ELSEWHERE -> Component.translatable("sli.island.refused.elsewhere", where);
                 case NOT_HERE -> Component.translatable("sli.cloud_in_a_bottle.not_here");
                 case NONE -> Component.empty();
             };

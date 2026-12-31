@@ -1,44 +1,30 @@
 package dev.leialoha.mods.sli.gametest;
 
-import dev.silentsean.mod.testkit.GameTestCase;
-import dev.silentsean.mod.testkit.GameTests;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.core.registries.Registries;
 import dev.leialoha.mods.sli.SkyLinealIndustry;
 import dev.leialoha.mods.sli.SliServerConfig;
+import dev.leialoha.mods.sli.access.Access;
+import dev.leialoha.mods.sli.access.CloudAccess;
+import dev.leialoha.mods.sli.access.Guest;
+import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.bottle.BottleRocketEntity;
 import dev.leialoha.mods.sli.bottle.CloudCreation;
 import dev.leialoha.mods.sli.bottle.ReturnPoint;
-import dev.leialoha.mods.sli.boots.CloudBoots;
 import dev.leialoha.mods.sli.flight.SkyFlight;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import dev.leialoha.mods.sli.registry.SliItems;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.component.Fireworks;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.RecipeType;
-import dev.leialoha.mods.sli.weight.CloudWeights;
-import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.level.block.ScaffoldingBlock;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.entity.PartEntity;
-import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import dev.leialoha.mods.sli.island.IslandJobs;
+import dev.leialoha.mods.sli.island.IslandSchedule;
+import dev.leialoha.mods.sli.island.Islands;
+import dev.leialoha.mods.sli.island.SavedIsland;
 import dev.leialoha.mods.sli.platform.CloudCellPart;
 import dev.leialoha.mods.sli.platform.CloudLayout;
 import dev.leialoha.mods.sli.platform.CloudPlatformEntity;
 import dev.leialoha.mods.sli.platform.CloudPlatforms;
 import dev.leialoha.mods.sli.platform.CloudSupport;
-import dev.leialoha.mods.sli.island.IslandJobs;
-import dev.leialoha.mods.sli.island.IslandSchedule;
-import dev.leialoha.mods.sli.island.Islands;
-import dev.leialoha.mods.sli.island.SavedIsland;
+import dev.leialoha.mods.sli.registry.SliEntities;
+import dev.leialoha.mods.sli.registry.SliItems;
+import dev.leialoha.mods.sli.sky.CloudHomes;
+import dev.leialoha.mods.sli.weight.CloudWeights;
+import dev.silentsean.mod.testkit.GameTestCase;
+import dev.silentsean.mod.testkit.GameTests;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,33 +34,55 @@ import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestServer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
-import net.minecraft.util.ProblemReporter;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 @GameTests(SkyLinealIndustry.MOD_ID)
 @EventBusSubscriber(modid = SkyLinealIndustry.MOD_ID)
@@ -634,6 +642,10 @@ public final class SliGameTests {
         return player.getInventory().contains(new ItemStack(SliItems.CLOUD_IN_A_BOTTLE.get()));
     }
 
+    private static int glass(ServerPlayer player) {
+        return player.getInventory().countItem(Items.GLASS_BOTTLE);
+    }
+
     private static boolean inPhase(ServerPlayer player, CloudCreation.Phase phase) {
         return CloudCreation.phase(player.getUUID()).filter(phase::equals).isPresent();
     }
@@ -694,9 +706,72 @@ public final class SliGameTests {
                     helper.assertTrue(player.getHealth() == health, "the fall back took health");
                     helper.assertTrue(CloudCreation.phase(player.getUUID()).isEmpty(), "landing did not end the creation");
                     helper.assertTrue(hasBottle(player), "the bottle was not given back");
+                    helper.assertValueEqual(glass(player), 0, "glass bottles after a launch that failed");
                     level.removeBlock(block, false);
                 })
                 .thenSucceed();
+    }
+
+    private static CloudPlatformEntity neighbour(GameTestHelper helper, UUID owner) {
+        Vec3 at = helper.absoluteVec(new Vec3(5.0, 17.75, 1.0));
+        return CloudPlatforms.spawn(helper.getLevel(), owner, smallLayout(), at.x, at.y, at.z);
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_near_a_stranger", timeoutTicks = 500)
+    public static void creationKeepsAwayFromOtherClouds(GameTestHelper helper) {
+        ServerPlayer player = bottleUser(helper);
+        CloudPlatformEntity stranger = neighbour(helper, UUID.randomUUID());
+        helper.assertFalse(launchFromBelow(player), "a new cloud was started under a stranger's cloud");
+        helper.assertTrue(hasBottle(player), "the refused launch took the bottle");
+        stranger.discard();
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch with no cloud around");
+        CloudPlatformEntity late = neighbour(helper, UUID.randomUUID());
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(inPhase(player, CloudCreation.Phase.FALLING_BACK), "the launch next to a stranger's cloud never gave up"))
+                .thenExecute(() -> {
+                    helper.assertFalse(ownsCloud(helper, player), "a cloud formed next to a stranger's cloud");
+                    helper.assertFalse(player.causeFallDamage(40.0, 1.0F, helper.getLevel().damageSources().fall()), "the fall back hurt");
+                    helper.assertTrue(hasBottle(player), "the bottle was not given back");
+                    late.discard();
+                })
+                .thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.travel_hops_onto_a_friend", timeoutTicks = 200)
+    public static void launchHopsOntoANearbyFriendsCloud(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = bottleUser(helper);
+        UUID id = player.getUUID();
+        UUID friend = UUID.randomUUID();
+        CloudPlatformEntity cloud = neighbour(helper, friend);
+        CloudHomes.Home home = new CloudHomes.Home(level.dimension(), cloud.anchor().offset(5000, 0, 0));
+        CloudHomes.get(level.getServer()).record(id, home);
+        CloudAccess.set(level.getServer(), friend, new Guest(id, "guest", Access.VISIT));
+        helper.assertTrue(launchFromBelow(player), "the bottle refused to launch under a friend's cloud");
+        helper.assertValueEqual(CloudCreation.mode(id), Optional.of(CloudCreation.Mode.TRAVEL), "launch under a friend's cloud");
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    helper.assertTrue(player.position().distanceTo(cloud.position()) < 48.0, "the launch went to the own cloud: " + player.position());
+                    player.setPos(cloud.getX() + 1.0, cloud.surfaceY(), cloud.getZ() + 1.0);
+                    player.setOnGround(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(CloudCreation.phase(id).isEmpty(), "landing on the friend's cloud did not end the launch"))
+                .thenExecute(() -> {
+                    helper.assertFalse(ownsCloud(helper, player), "the hop made a cloud");
+                    helper.assertFalse(hasBottle(player), "the bottle came back after a hop");
+                    helper.assertValueEqual(CloudHomes.get(level.getServer()).find(id), Optional.of(home), "own cloud after a hop");
+                    CloudHomes.get(level.getServer()).forget(id, home);
+                    cloud.discard();
+                })
+                .thenSucceed();
+    }
+
+    @GameTestCase(template = "testkit/empty_5x6x5")
+    public static void carryOnCannotPickUpClouds(GameTestHelper helper) {
+        TagKey<EntityType<?>> refused = TagKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath("carryon", "entity_blacklist"));
+        helper.assertTrue(SliEntities.CLOUD_PLATFORM.is(refused), "Carry On can pick up clouds");
+        helper.succeed();
     }
 
     @GameTestCase(template = "testkit/empty_5x6x5", batch = "sli.creation_miss", timeoutTicks = 200)
@@ -782,6 +857,7 @@ public final class SliGameTests {
                 .thenExecute(() -> {
                     helper.assertFalse(cloud.isRemoved(), "the own cloud vanished");
                     helper.assertFalse(hasBottle(player), "the bottle came back after a successful travel");
+                    helper.assertValueEqual(glass(player), 1, "glass bottles after a successful travel");
                     helper.assertFalse(SkyFlight.has(player, SkyFlight.LAUNCH), "the boost stayed on");
                     helper.assertTrue(player.getEffect(MobEffects.SLOW_FALLING) == null, "the landing slow fall stayed on");
                 })
@@ -858,6 +934,7 @@ public final class SliGameTests {
                 .thenExecute(() -> {
                     helper.assertFalse(cloud.isRemoved(), "a missed travel dissolved the own cloud");
                     helper.assertFalse(hasBottle(player), "a missed travel gave the bottle back");
+                    helper.assertValueEqual(glass(player), 1, "glass bottles after a missed travel");
                     float health = player.getHealth();
                     helper.assertFalse(player.causeFallDamage(40.0, 1.0F, level.damageSources().fall()), "the boots did not save the fall");
                     helper.assertTrue(player.getHealth() == health, "the saved fall took health");

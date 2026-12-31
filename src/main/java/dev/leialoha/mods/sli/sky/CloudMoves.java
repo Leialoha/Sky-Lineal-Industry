@@ -84,7 +84,7 @@ public final class CloudMoves {
         if (to == null || cloud == null || level != level.getServer().overworld() && !CloudsDimension.is(level)) {
             return Component.translatable("sli.move.no_cloud");
         }
-        if (CloudsDimension.is(to) && CloudHomes.get(level.getServer()).find(owner.getUUID()).isPresent()) {
+        if (CloudsDimension.is(to) && CloudHomes.get(level.getServer()).find(owner.getUUID()).filter(CloudHomes.Home::inTheClouds).isPresent()) {
             return Component.translatable("sli.move.already_there");
         }
         Move move = new Move(owner.getUUID(), level, to, winds.immutable(), cloud);
@@ -168,6 +168,7 @@ public final class CloudMoves {
             }
             if (problem != null) {
                 cancel(this.owner);
+                SkyLinealIndustry.LOGGER.debug("The cloud of {} did not move, countdown at {} ticks: {}", this.owner, this.ticks, problem.getString());
                 if (player != null) {
                     player.sendSystemMessage(Component.translatable("sli.move.stopped", problem));
                     GuestLists.send(player, problem);
